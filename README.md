@@ -1,6 +1,8 @@
 # JourneyMap
 
-A client-only Fabric macro recorder, editor and profile key binder for **Minecraft 1.21.11**. The GUI uses a blue glass theme inspired by OneLauncher and OneClient: rounded translucent slate panels, Minecraft menu blur, blue accents, Poppins typography, hover/press transitions and the exact OneConfig click/open/close/slider interaction effects. All widgets are drawn with Minecraft primitives. No GUI libraries, Kotlin, or Shadow plugin are used.
+A client-only Fabric macro recorder, editor and profile key binder for **Minecraft 1.21.11**. The GUI reproduces OneConfig's **PolyGlass Dark** floating-shell proportions, sidebar arrangement, translucent charcoal surface values, blue selection treatment and rounded glass controls. The shell is centered within a 90% viewport envelope and retains visible background margins. My Macros, Profiles and Keybinds are sidebar pages. All widgets are drawn with Minecraft primitives; no GUI library, Kotlin, or Shadow plugin is used.
+
+The Minecraft world or menu panorama is blurred **before** any shell, text, control or popup is drawn. The GUI itself stays sharp; Minecraft's background-blur setting controls whether that backdrop effect is enabled. Poppins typography and the exact OneConfig click/open/close/slider effects are included.
 
 Sound and font licenses and attribution are included in the jar; see [THIRD_PARTY.md](THIRD_PARTY.md). The OneConfig attribution is also visible in the editor and its dialogs. The mod remains independent of OneConfig, with its own playback and editing code.
 
@@ -23,7 +25,7 @@ The Fabric mod ID is `journeymap`; its icon is the user-supplied `journeymap.png
 | Ctrl+S | Save |
 | Ctrl+Z / Ctrl+Y | Undo / redo timeline edits |
 
-Change the three mod control keys with **KEY BINDS → Keys**. Escape cancels key capture. Control keys take priority over macro and profile binds.
+Change the three mod control keys with **Keybinds → Keys** or the sidebar's **Preferences** entry. Escape cancels key capture. Control keys take priority over macro and profile binds.
 
 The GUI opener and other macro shortcuts are handled directly inside the mod and do not appear in Minecraft's **Options → Controls → Key Binds** menu. Existing configs using the old Right Shift default are migrated to End once; previously customized opener keys are preserved.
 
@@ -43,7 +45,7 @@ The macro dropdown supports search and folder/name sorting in either direction. 
 
 ## Key binds and profiles
 
-Open **KEY BINDS**, choose a profile, and click **+ Macro bind**. Click its trigger to capture a keyboard key or mouse button (Mouse 4 and 5 included), choose the macro, and choose:
+Open **Keybinds** in the sidebar, choose a profile, and click **+ Macro bind**. Click its trigger to capture a keyboard key or mouse button (Mouse 4 and 5 included), choose the macro, and choose:
 
 - **Play Once:** one complete run per press.
 - **Repeat while held:** repeat until the physical trigger is released.
@@ -51,7 +53,7 @@ Open **KEY BINDS**, choose a profile, and click **+ Macro bind**. Click its trig
 
 Profiles contain independent sets of macro binds. Use the profile dropdown, `+`, Rename, Copy and Del to manage them. Switching profiles stops all active macros.
 
-**+ Profile key** creates a global profile switch. Set a trigger and its **To** profile. Leave it one-way to always select that profile, or set **Alternate** to a second profile: the key then switches between the two. For example, assign H to PvE, J to AFK, or assign J to alternate PvE/AFK. Profile switching is the fourth action, alongside the three playback modes.
+The sidebar's **Profiles** page displays global profile switches. **+ Profile key** creates a switch and opens that page. Set a trigger and its **To** profile. Leave it one-way to always select that profile, or set **Alternate** to a second profile: the key then switches between the two. For example, assign H to PvE, J to AFK, or assign J to alternate PvE/AFK. Profile switching is the fourth action, alongside the three playback modes.
 
 Warnings identify collisions with Minecraft controls, other active-profile macro binds, global profile keys, and reserved mod control keys. Hover or click a warning for its full text. If conflicting triggers are retained, control keys have priority, followed by the first profile switch, followed by the first macro bind in list order. Bound trigger input is consumed by this mod. Different profiles may reuse a trigger.
 

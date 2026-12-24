@@ -14,6 +14,9 @@ public class ClientIntegrationTest implements FabricClientGameTest {
     public static final List<Integer> clickSlots=new ArrayList<>();
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
     @Override public void runTest(ClientGameTestContext context) {
+        context.runOnClient(mc->mc.getWindow().setWindowed(1280,720));
+        context.waitFor(mc->mc.getWindow().getWidth()>=1280&&mc.getWindow().getHeight()>=720);
+        context.waitTicks(2);
         var mod=FabricLoader.getInstance().getModContainer("journeymap").orElseThrow();
         String icon=mod.getMetadata().getIconPath(64).orElseThrow();
         check(icon.equals("assets/journeymap/icon.png")&&mod.findPath(icon).isPresent(),"User-supplied mod icon must be present under the journeymap ID");
@@ -21,6 +24,7 @@ public class ClientIntegrationTest implements FabricClientGameTest {
         context.runOnClient(mc->check(!(mc.screen instanceof MacroScreen),"Right Shift must no longer open the editor"));
         context.getInput().pressKey(269);
         context.waitForScreen(MacroScreen.class);
+        context.runOnClient(mc->{MacroScreen screen=(MacroScreen)mc.screen;check(screen.screenX(0)>0&&screen.screenY(0)>0&&screen.screenX(696)<mc.getWindow().getGuiScaledWidth()&&screen.screenY(350)<mc.getWindow().getGuiScaledHeight(),"Glass window must leave visible margins around all four sides");});
         context.runOnClient(mc->check(Arrays.stream(mc.options.keyMappings).noneMatch(k->k.getName().toLowerCase(Locale.ROOT).contains("macro")),"Macro shortcuts must stay out of Minecraft Controls"));
         context.takeScreenshot("macro-editor-empty");
         context.getInput().pressKey(256);
@@ -84,18 +88,20 @@ public class ClientIntegrationTest implements FabricClientGameTest {
             context.runOnClient(mc->{
                 MacrosClient app=MacrosClient.INSTANCE;
                 String id=app.store.config.selectedMacro;int before=app.store.macro(id).steps.size();
-                float scale=((MacroScreen)mc.screen).uiScale();
-                mc.screen.mouseClicked(new MouseButtonEvent(50*scale,126*scale,new MouseButtonInfo(0,0)),false);
+                MacroScreen screen=(MacroScreen)mc.screen;
+                mc.screen.mouseClicked(new MouseButtonEvent(screen.screenX(50),screen.screenY(212),new MouseButtonInfo(0,0)),false);
                 check(app.store.macro(id).steps.size()==before+1,"Scaled Delay button must add a timeline row");
                 mc.screen.keyPressed(new KeyEvent(90,0,2));check(app.store.macro(id).steps.size()==before,"Undo must restore timeline after scaled click");
                 mc.screen.keyPressed(new KeyEvent(89,0,2));check(app.store.macro(id).steps.size()==before+1,"Redo must restore added row");
                 mc.screen.keyPressed(new KeyEvent(90,0,2));
             });
-            context.runOnClient(mc->{float scale=((MacroScreen)mc.screen).uiScale();mc.screen.mouseClicked(new MouseButtonEvent(150*scale,42*scale,new MouseButtonInfo(0,0)),false);});
+            context.runOnClient(mc->{MacroScreen screen=(MacroScreen)mc.screen;mc.screen.mouseClicked(new MouseButtonEvent(screen.screenX(50),screen.screenY(156),new MouseButtonInfo(0,0)),false);});
             context.waitTick();context.takeScreenshot("key-binds");
             context.runOnClient(mc->{mc.options.guiScale().set(1);mc.resizeDisplay();});
             context.waitTick();context.takeScreenshot("key-binds-scale-1");
-            context.runOnClient(mc->{float scale=((MacroScreen)mc.screen).uiScale();mc.screen.mouseClicked(new MouseButtonEvent(50*scale,72*scale,new MouseButtonInfo(0,0)),false);});
+            context.runOnClient(mc->{MacroScreen screen=(MacroScreen)mc.screen;mc.screen.mouseClicked(new MouseButtonEvent(screen.screenX(50),screen.screenY(133),new MouseButtonInfo(0,0)),false);});
+            context.waitTick();context.takeScreenshot("profiles");
+            context.runOnClient(mc->{MacroScreen screen=(MacroScreen)mc.screen;mc.screen.mouseClicked(new MouseButtonEvent(screen.screenX(195),screen.screenY(62),new MouseButtonInfo(0,0)),false);});
             context.waitTick();context.takeScreenshot("profile-chooser");
             context.getInput().pressKey(256);
             context.runOnClient(mc->{mc.options.guiScale().set(2);mc.resizeDisplay();});

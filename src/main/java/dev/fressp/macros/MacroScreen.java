@@ -18,7 +18,9 @@ import static dev.fressp.macros.Model.*;
 public final class MacroScreen extends Screen {
     private static final int ACCENT=GlassTheme.HIGHLIGHT, TEXT=GlassTheme.TEXT, MUTED=GlassTheme.MUTED;
     private static final Style UI_FONT=Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("journeymap","ui")));
+    private static final Style HEADING_FONT=Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("journeymap","heading")));
     private static final String ATTRIBUTION="Powered by OneConfig - get OneConfig from the original creators at https://polyfrost.org/oneconfig";
+    private static final int WINDOW_W=696,WINDOW_H=350,SIDEBAR=132,PAGE_X=145,PAGE_Y=52,PAGE_W=538,PAGE_H=258;
     private record Hit(int x,int y,int w,int h,Runnable run,String tip) {
         boolean contains(double mx,double my) { return mx>=x && my>=y && mx<x+w && my<y+h; }
     }
@@ -28,6 +30,7 @@ public final class MacroScreen extends Screen {
     private final Deque<String> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private Macro macro;
     private int tab, selected=-1, scroll, drag=-1, drop=-1, pickerScroll, recordMode;
+    private boolean profilesPage;
     private boolean picker, menu, sortReverse, dirty;
     private String search="", status="", promptTitle, input="", captureTitle;
     private Consumer<String> submit;
@@ -42,12 +45,14 @@ public final class MacroScreen extends Screen {
     private long lastFrame=System.nanoTime();
     private float elapsed;
     private float uiScale=1f;
-    private int bodyBottom, footerHeight;
+    private float windowX,windowY;
+    private int drawOffsetX,drawOffsetY;
+    private int bodyBottom;
     private long pressedUntil;
     private double pressedX=-1,pressedY=-1;
 
     public MacroScreen(MacrosClient app) {
-        super(Component.literal("Macros for Minecraft")); this.app=app;
+        super(Component.literal("JourneyMap")); this.app=app;
         macro=app.store.macro(app.store.config.selectedMacro);
         if(macro==null)macro=app.store.config.macros.getFirst();
         status=app.store.error.isEmpty()?app.notice:app.store.error;
@@ -63,135 +68,151 @@ public final class MacroScreen extends Screen {
         return text.substring(0,lo);
     }
     private void text(GuiGraphics g,String t,int x,int y,int color) { g.drawString(font,styled(t),x,y,color,false); }
+    private void heading(GuiGraphics g,String t,int x,int y) {g.drawString(font,Component.literal(t).withStyle(HEADING_FONT),x,y,TEXT,false);}
     private void button(GuiGraphics g,String id,String label,int x,int y,int w,int h,boolean accent,Runnable run,String tip) {
-        Hit hit=new Hit(x,y,w,h,run,tip); hits.add(hit);
+        Hit hit=new Hit(x+drawOffsetX,y+drawOffsetY,w,h,run,tip); hits.add(hit);
         float target=hit.contains(mouseX,mouseY)?1:0;
         float a=hover.getOrDefault(id,0f); a += (target-a)*Math.min(1,elapsed/0.10f); hover.put(id,a);
         boolean pressed=System.nanoTime()<pressedUntil && hit.contains(pressedX,pressedY);
         GlassTheme.button(g,x,y,w,h,accent,a,pressed);
-        text(g,fit(label,w-12),x+6,y+(h-10)/2,TEXT);
+        text(g,fit(label,w-12),x+6,y+(h-8)/2,TEXT);
     }
     private void button(GuiGraphics g,String label,int x,int y,int w,Runnable run) { button(g,label+":"+x+":"+y,label,x,y,w,20,false,run,""); }
     @Override public void render(GuiGraphics g,int mx,int my,float dt) {
         int screenWidth=width,screenHeight=height;
-        uiScale=Math.min(1f,Math.min(width/640f,height/360f));
-        width=Math.round(width/uiScale);height=Math.round(height/uiScale);
-        g.pose().pushMatrix();g.pose().scale(uiScale,uiScale);
-        try {renderCanvas(g,(int)(mx/uiScale),(int)(my/uiScale),dt);}
+        uiScale=Math.min(width*.9f/WINDOW_W,height*.9f/WINDOW_H);
+        windowX=(width-WINDOW_W*uiScale)/2;windowY=(height-WINDOW_H*uiScale)/2;
+        // Capture/blur the backdrop before any window geometry, text or popup is submitted.
+        if(minecraft.level==null)renderPanorama(g,dt);
+        g.nextStratum();renderBlurredBackground(g);g.nextStratum();
+        width=WINDOW_W;height=WINDOW_H;
+        g.pose().pushMatrix();g.pose().translate(windowX,windowY);g.pose().scale(uiScale,uiScale);
+        try {renderCanvas(g,(int)((mx-windowX)/uiScale),(int)((my-windowY)/uiScale),dt);}
         finally {g.pose().popMatrix();width=screenWidth;height=screenHeight;}
     }
     private void renderCanvas(GuiGraphics g,int mx,int my,float dt) {
         long now=System.nanoTime(); elapsed=Math.min(.1f,(now-lastFrame)/1_000_000_000f); lastFrame=now;
-        mouseX=mx; mouseY=my; hits.clear(); left=width>=560?156:Math.max(87,width/4);
-        var creditLines=font.split(styled(ATTRIBUTION),width-20);
-        footerHeight=23+creditLines.size()*11;bodyBottom=height-footerHeight-6;
-        renderBlurredBackground(g);
-        g.fillGradient(0,0,width,height,0xd0101827,0xe0080f1b);
-        g.fillGradient(0,0,width,height,0x202b4bff,0x001b314b);
-        GlassTheme.rounded(g,8,4,18,19,5,0xff5276ff,0xff293ece);
-        text(g,"M",13,8,TEXT); text(g,"MACROS FOR MINECRAFT",34,9,TEXT);
-        button(g,"Close",width-56,4,48,this::onClose);
-        button(g,"tab0","MY MACROS",10,32,102,22,tab==0,()->{tab=0;scroll=0;},"Timeline editor");
-        button(g,"tab1","KEY BINDS",118,32,94,22,tab==1,()->{tab=1;scroll=0;},"Bindings and profiles");
-        text(g,fit(app.store.active().name,width-235),222,39,MUTED);
-        if(tab==0) renderEditor(g); else renderBinds(g);
-        if(picker) {g.nextStratum();renderPicker(g);}
-        if(menu) {g.nextStratum();renderMenu(g);}
-        if(promptTitle!=null || capture!=null || choices!=null) {g.nextStratum();renderModal(g);}
-        else for(Hit h:hits) if(!h.tip.isEmpty() && h.contains(mx,my)) {
-            int tw=Math.min(width-16,textWidth(h.tip)+16), tx=Math.min(mx+8,width-tw-4),ty=Math.min(my+18,bodyBottom-22);
+        mouseX=mx; mouseY=my; hits.clear();drawOffsetX=0;drawOffsetY=0;
+        GlassTheme.shell(g,WINDOW_W,WINDOW_H,SIDEBAR);
+        renderSidebar(g);
+        text(g,"<",PAGE_X,18,MUTED);
+        heading(g,tab==0?"My Macros":profilesPage?"Profiles":"Keybinds",PAGE_X+18,16);
+        button(g,"header-search","Search macros",WINDOW_W-168,12,104,20,false,()->ask("Search macros",search,v->{search=v;picker=true;tab=0;}),"Find a macro");
+        button(g,"x",WINDOW_W-35,12,22,this::onClose);
+        g.fill(PAGE_X,40,WINDOW_W-13,41,GlassTheme.BORDER);
+        g.pose().pushMatrix();g.pose().translate(PAGE_X,PAGE_Y);
+        width=PAGE_W;height=PAGE_H;bodyBottom=PAGE_H;drawOffsetX=PAGE_X;drawOffsetY=PAGE_Y;
+        try {
+            if(tab==0) renderEditor(g); else renderBinds(g);
+            if(picker) {g.nextStratum();renderPicker(g);}
+            if(menu) {g.nextStratum();renderMenu(g);}
+            if(promptTitle!=null || capture!=null || choices!=null) {g.nextStratum();renderModal(g);}
+        } finally {g.pose().popMatrix();width=WINDOW_W;height=WINDOW_H;drawOffsetX=0;drawOffsetY=0;}
+        if(promptTitle==null && capture==null && choices==null) for(Hit h:hits) if(!h.tip.isEmpty() && h.contains(mx,my)) {
+            int tw=Math.min(width-16,textWidth(h.tip)+16), tx=Math.min(mx+8,width-tw-4),ty=Math.min(my+18,WINDOW_H-44);
             g.nextStratum();
             GlassTheme.panel(g,tx,ty,tw,21); text(g,fit(h.tip,tw-12),tx+6,ty+5,TEXT); break;
         }
-        g.nextStratum();g.fill(0,height-footerHeight,width,height,0xd0101826);
-        g.fill(10,height-footerHeight,width-10,height-footerHeight+1,0x305a7fae);
+        g.nextStratum();
+        g.fill(PAGE_X,WINDOW_H-31,WINDOW_W-13,WINDOW_H-30,GlassTheme.BORDER);
         String footer=status.isEmpty()?keyName(false,app.store.config.editorKey)+" editor  /  "+keyName(false,app.store.config.stopRecordKey)+" stop recording  /  "+keyName(false,app.store.config.panicKey)+" panic":status;
-        text(g,fit(footer,width-20),10,height-footerHeight+5,app.store.error.isEmpty()?MUTED:0xffffa28c);
-        int creditY=height-footerHeight+19;
-        for(var line:creditLines){g.drawString(font,line,10,creditY,0xffa9b9d8,false);creditY+=11;}
+        text(g,fit(footer,PAGE_W),PAGE_X,WINDOW_H-25,app.store.error.isEmpty()?MUTED:0xffffa28c);
+        text(g,fit(ATTRIBUTION,PAGE_W),PAGE_X,WINDOW_H-13,MUTED);
+    }
+    private void renderSidebar(GuiGraphics g) {
+        heading(g,"JourneyMap",20,15);
+        text(g,"MACRO MANAGER",20,31,MUTED);
+        button(g,"Search",10,52,112,()->ask("Search macros",search,v->{search=v;picker=true;tab=0;}));
+        text(g,"WORKSPACE",16,87,MUTED);
+        navigation(g,"My Macros",100,tab==0,()->{tab=0;scroll=0;});
+        navigation(g,"Profiles",123,tab==1&&profilesPage,()->{tab=1;profilesPage=true;scroll=0;});
+        navigation(g,"Keybinds",146,tab==1&&!profilesPage,()->{tab=1;profilesPage=false;scroll=0;});
+        if(tab==0) {
+            text(g,"ADD INPUT",16,189,MUTED);
+            navigation(g,"Delay",202,false,()->{checkpoint();macro.steps.add(insertion(),new Step(Type.DELAY,0,false,macro.defaultDelay));});
+            navigation(g,"Keyboard Function",225,false,()->captureInput("Press a keyboard key",false,(mouse,code)->addPair(false,code)));
+            navigation(g,"Mouse Function",248,false,()->captureInput("Click a mouse button (1-8)",true,(mouse,code)->addPair(true,code)));
+            navigation(g,"Loop",271,false,()->{checkpoint();int pos=insertion();macro.steps.add(pos,new Step(Type.LOOP_START,0,false,0));macro.steps.add(new Step(Type.LOOP_END,0,false,0));});
+        } else navigation(g,"Preferences",202,false,this::settingsKeys);
+        g.fill(0,WINDOW_H-38,SIDEBAR,WINDOW_H-37,GlassTheme.BORDER);
+        GlassTheme.rounded(g,13,WINDOW_H-27,19,19,9,0x55405dff,0x55405dff);
+        text(g,"P",20,WINDOW_H-22,TEXT);
+        text(g,fit(app.store.active().name,83),39,WINDOW_H-27,TEXT);
+        text(g,"Active profile",39,WINDOW_H-15,MUTED);
+    }
+    private void navigation(GuiGraphics g,String label,int y,boolean selected,Runnable action) {
+        Hit hit=new Hit(10,y,112,20,action,"");hits.add(hit);
+        if(selected||hit.contains(mouseX,mouseY))GlassTheme.rounded(g,10,y,112,20,4,selected?0x33405dff:0x14ffffff,selected?0x33405dff:0x14ffffff);
+        int color=selected?TEXT:MUTED;
+        GlassTheme.navIcon(g,label,17,y+5,color);
+        text(g,fit(label,86),36,y+6,color);
     }
     private void renderEditor(GuiGraphics g) {
-        int pickerWidth=Math.min(210,width-141);
-        button(g,"picker",macro.name+(dirty?" *":"")+"  v",10,61,pickerWidth,22,false,()->{picker=!picker;menu=false;},"Select, search and sort macros");
-        button(g,"...",pickerWidth+16,62,25,()->{menu=!menu;picker=false;});
-        button(g,"New Macro",pickerWidth+47,62,83,this::newMacro);
-        GlassTheme.panel(g,10,91,left-10,bodyBottom-91);
-        text(g,"ADD",20,103,MUTED);
-        button(g,"Delay",17,116,left-24,()->{checkpoint();macro.steps.add(insertion(),new Step(Type.DELAY,0,false,macro.defaultDelay));});
-        button(g,width>=560?"Keyboard Function":"Keyboard",17,140,left-24,()->captureInput("Press a keyboard key",false,(mouse,code)->addPair(false,code)));
-        button(g,width>=560?"Mouse Function":"Mouse",17,164,left-24,()->captureInput("Click a mouse button (1-8)",true,(mouse,code)->addPair(true,code)));
-        button(g,"Loop",17,188,left-24,()->{checkpoint();int pos=insertion();macro.steps.add(pos,new Step(Type.LOOP_START,0,false,0));macro.steps.add(new Step(Type.LOOP_END,0,false,0));});
-        if(height>325) {
-            text(g,"ROW TOOLS",20,241,MUTED);
-            text(g,"Drag to reorder",20,257,MUTED);
-            text(g,"Double-click edit",20,271,MUTED);
-            text(g,"Right-click edge",20,285,MUTED);
-            text(g,"Delete removes",20,299,MUTED);
-        }
-        int x=left+8,w=width-x-10;
-        GlassTheme.panel(g,x,91,width-x-10,bodyBottom-91);
-        // Toolbar wraps on narrow GUI scales.
-        button(g,"delay","Delay "+macro.defaultDelay+" ms",x+5,95,Math.min(113,w/2-7),20,false,
+        left=-8;
+        button(g,"picker",macro.name+(dirty?" *":"")+"  v",0,0,230,22,false,()->{picker=!picker;menu=false;},"Select, search and sort macros");
+        button(g,"...",236,1,24,()->{menu=!menu;picker=false;});
+        button(g,"New Macro",266,1,76,this::newMacro);
+        text(g,"Timeline",0,36,TEXT);
+        text(g,macro.steps.size()+" steps",width-56,36,MUTED);
+        button(g,"delay","Delay "+macro.defaultDelay+" ms",0,51,90,20,false,
             ()->ask("Default delay (milliseconds)",""+macro.defaultDelay,v->{long n=number(v,0,86400000);checkpoint();macro.defaultDelay=n;}),"Default delay for newly added inputs");
-        button(g,"record","Record",x+Math.min(120,w/2),95,Math.max(45,Math.min(66,w/2-5)),20,true,
-            ()->{checkpoint();app.startRecording(macro,recordMode);},"Record gameplay; F8 stops and returns here");
-        timelineTop=143;
-        button(g,"delaymode","Timing: "+new String[]{"Recorded","Fixed","None"}[recordMode],x+5,119,Math.min(113,w/2-7),20,false,
+        button(g,"delaymode","Timing: "+new String[]{"Recorded","Fixed","None"}[recordMode],96,51,118,20,false,
             ()->recordMode=(recordMode+1)%3,"Cycle recording delay options");
-        button(g,"Undo",x+Math.min(120,w/2),119,42,this::undo);
-        if(w>=245) {
-            button(g,"Redo",x+166,119,42,this::redo);
-            button(g,"Save",width-65,95,49,this::save);
-        } else {
-            timelineTop=167; button(g,"Redo",x+5,143,42,this::redo); button(g,"Save",x+52,143,48,this::save);
-        }
-        int visible=Math.max(1,(bodyBottom-1-timelineTop)/rowHeight);
+        button(g,"record","Record",220,51,58,20,true,()->{checkpoint();app.startRecording(macro,recordMode);},"Record gameplay; F8 stops and returns here");
+        button(g,"Undo",284,51,42,this::undo);button(g,"Redo",332,51,42,this::redo);
+        button(g,"save","Save",width-49,51,49,20,true,this::save,"Save macro data");
+        timelineTop=82;rowHeight=22;
+        int visible=Math.max(1,(bodyBottom-timelineTop)/rowHeight);
         scroll=Math.max(0,Math.min(scroll,Math.max(0,macro.steps.size()-visible)));
-        g.enableScissor(x,timelineTop,width-10,bodyBottom);
+        GlassTheme.panel(g,0,timelineTop,width,bodyBottom-timelineTop);
+        g.enableScissor(0,timelineTop,width,bodyBottom);
         for(int i=scroll;i<Math.min(macro.steps.size(),scroll+visible+1);i++) {
-            Step s=macro.steps.get(i); int y=timelineTop+(i-scroll)*rowHeight;
-            boolean over=myOver(x,y,w,rowHeight);
-            GlassTheme.rounded(g,x+4,y+1,w-9,rowHeight-3,4,i==selected?0xb02b4b97:over?0x8041597a:0x182f4362,i==selected?0xa0213870:over?0x60324766:0x10304058);
-            int color=s.type==Type.KEY?ACCENT:s.type==Type.MOUSE?0xffffc178:s.type==Type.DELAY?0xff9db0c9:0xffc0a1ff;
-            GlassTheme.icon(g,s.type,x+10,y+7,color);
-            String label=switch(s.type) {
-                case DELAY -> s.ms+" ms";
-                case KEY,MOUSE -> (s.down?"\u2193  ":"\u2191  ")+keyName(s.type==Type.MOUSE,s.code);
-                case LOOP_START -> "Loop x"+s.count;
+            Step step=macro.steps.get(i);int y=timelineTop+(i-scroll)*rowHeight;
+            boolean over=myOver(0,y,width,rowHeight);
+            if(i==selected||over)GlassTheme.rounded(g,1,y+1,width-2,rowHeight-1,3,i==selected?0x33405dff:0x12ffffff,i==selected?0x33405dff:0x12ffffff);
+            g.fill(8,y+rowHeight-1,width-8,y+rowHeight,0x0cffffff);
+            int color=step.type==Type.KEY?0xff92a2ff:step.type==Type.MOUSE?0xffffc178:step.type==Type.DELAY?0xffb3b6bd:0xffc0a1ff;
+            GlassTheme.icon(g,step.type,10,y+4,color);
+            String label=switch(step.type) {
+                case DELAY -> step.ms+" ms";
+                case KEY,MOUSE -> (step.down?"\u2193  ":"\u2191  ")+keyName(step.type==Type.MOUSE,step.code);
+                case LOOP_START -> "Loop x"+step.count;
                 case LOOP_END -> "End loop";
             };
-            text(g,fit(label,w-75),x+29,y+9,TEXT);
-            int index=i;
-            button(g,"edit"+i,"...",width-56,y+3,18,18,false,()->edit(index),"Edit row");
-            button(g,"del"+i,"x",width-35,y+3,18,18,false,()->remove(index),"Delete row");
+            text(g,fit(label,width-95),32,y+7,TEXT);int index=i;
+            button(g,"edit"+i,"...",width-50,y+2,20,18,false,()->edit(index),"Edit row");
+            button(g,"delete"+i,"x",width-25,y+2,20,18,false,()->remove(index),"Delete row");
         }
-        if(macro.steps.isEmpty()) text(g,fit("Add an input or click Record",w-24),x+12,timelineTop+18,MUTED);
-        if(drop>=0 && drag>=0) g.fill(x,timelineTop+(drop-scroll)*rowHeight,width-12,timelineTop+(drop-scroll)*rowHeight+2,ACCENT);
+        if(macro.steps.isEmpty()) {
+            text(g,"No inputs recorded",16,timelineTop+25,TEXT);
+            text(g,"Record gameplay or add an input from the sidebar.",16,timelineTop+41,MUTED);
+        }
+        if(drop>=0&&drag>=0)g.fill(0,timelineTop+(drop-scroll)*rowHeight,width,timelineTop+(drop-scroll)*rowHeight+1,ACCENT);
         g.disableScissor();
-        hits.removeIf(h->h.y>=timelineTop && h.y+h.h>bodyBottom);
+        hits.removeIf(h->h.y>=PAGE_Y+timelineTop&&h.y+h.h>PAGE_Y+bodyBottom);
         if(macro.steps.size()>visible) {
-            int track=bodyBottom-1-timelineTop, thumb=Math.max(10,track*visible/macro.steps.size());
+            int track=bodyBottom-timelineTop,thumb=Math.max(10,track*visible/macro.steps.size());
             int sy=timelineTop+(track-thumb)*scroll/Math.max(1,macro.steps.size()-visible);
-            GlassTheme.rounded(g,width-15,sy,3,thumb,1,0xff809dca,0xff456aa4);
+            GlassTheme.rounded(g,width-3,sy,2,thumb,1,0x66ffffff,0x66ffffff);
         }
     }
-    private boolean myOver(int x,int y,int w,int h) {return mouseX>=x && mouseX<x+w && mouseY>=y && mouseY<y+h;}
+    private boolean myOver(int x,int y,int w,int h) {return mouseX-drawOffsetX>=x && mouseX-drawOffsetX<x+w && mouseY-drawOffsetY>=y && mouseY-drawOffsetY<y+h;}
     private void renderPicker(GuiGraphics g) {
-        hits.clear(); int w=Math.min(310,width-20), bottom=Math.min(bodyBottom,340);
-        GlassTheme.panel(g,10,84,w,bottom-84);
-        button(g,"Search: "+search,18,92,w-16,()->ask("Search macros",search,v->{search=v;pickerScroll=0;picker=true;}));
-        button(g,"sort",sortReverse?"Sort: Z to A":"Sort: A to Z",18,118,w-16,20,false,()->sortReverse=!sortReverse,"Grouped by folder, then name");
+        hits.clear(); int w=Math.min(310,width-20), bottom=Math.min(bodyBottom,250);
+        GlassTheme.panel(g,0,24,w,bottom-24);
+        button(g,"Search: "+search,8,32,w-16,()->ask("Search macros",search,v->{search=v;pickerScroll=0;picker=true;}));
+        button(g,"sort",sortReverse?"Sort: Z to A":"Sort: A to Z",8,58,w-16,20,false,()->sortReverse=!sortReverse,"Grouped by folder, then name");
         List<Macro> list=app.store.config.macros.stream().filter(m->(m.folder+"/"+m.name).toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT)))
             .sorted(Comparator.comparing((Macro m)->m.folder.toLowerCase(Locale.ROOT)).thenComparing(m->m.name.toLowerCase(Locale.ROOT))).toList();
         if(sortReverse) {list=new ArrayList<>(list);Collections.reverse(list);}
-        int count=Math.max(1,(bottom-148)/24); pickerScroll=Math.max(0,Math.min(pickerScroll,Math.max(0,list.size()-count)));
+        int count=Math.max(1,(bottom-88)/24); pickerScroll=Math.max(0,Math.min(pickerScroll,Math.max(0,list.size()-count)));
         for(int i=pickerScroll;i<Math.min(list.size(),pickerScroll+count);i++) {
             Macro m=list.get(i);String name=(m.folder.isBlank()?"":m.folder+" / ")+m.name;
-            button(g,"pick"+m.id,name,18,145+(i-pickerScroll)*24,w-16,22,m==macro,()->select(m),"");
+            button(g,"pick"+m.id,name,8,85+(i-pickerScroll)*24,w-16,22,m==macro,()->select(m),"");
         }
     }
     private void renderMenu(GuiGraphics g) {
-        hits.clear(); int x=Math.min(width-160,Math.min(210,width-141)+16),y=85;
+        hits.clear(); int x=236,y=24;
         GlassTheme.panel(g,x-2,y-2,154,174);
         String[] names={"Add","Import","Rename","Duplicate","Export","Delete","Folder"};
         Runnable[] actions={this::newMacro,this::importMacro,()->ask("Rename macro",macro.name,v->{if(v.isBlank())throw new IllegalArgumentException("Name required");checkpoint();macro.name=v;}),this::duplicate,this::exportMacro,this::deleteMacro,
@@ -199,10 +220,10 @@ public final class MacroScreen extends Screen {
         for(int i=0;i<names.length;i++) {Runnable action=actions[i];button(g,names[i],x+3,y+3+i*23,144,()->{menu=false;action.run();});}
     }
     private void renderModal(GuiGraphics g) {
-        hits.clear();g.fill(0,0,width,height,0xb0060d1b);
+        hits.clear();g.fill(0,0,width,height,0x55000000);
         if(choices!=null) {
-            int w=Math.min(380,width-24),x=(width-w)/2,y=24,bottom=bodyBottom;
-            GlassTheme.panel(g,x,y,w,bottom-y);
+            int w=Math.min(300,width-24),x=(width-w)/2,h=Math.min(bodyBottom-24,38+Math.max(1,choices.size())*24),y=(bodyBottom-h)/2,bottom=y+h;
+            GlassTheme.rounded(g,x,y,w,bottom-y,5,0xcc16181d,0xcc16181d);GlassTheme.border(g,x,y,w,bottom-y,5,GlassTheme.BORDER);
             text(g,fit(choiceTitle,w-75),x+10,y+12,TEXT);
             button(g,"Cancel",x+w-63,y+5,55,()->choices=null);
             int count=Math.max(1,(bottom-y-38)/24);choiceScroll=Math.max(0,Math.min(choiceScroll,Math.max(0,choices.size()-count)));
@@ -212,10 +233,10 @@ public final class MacroScreen extends Screen {
             return;
         }
         int w=Math.min(400,width-24),x=(width-w)/2,y=Math.max(15,(height-126)/2);
-        GlassTheme.panel(g,x,y,w,126);
+        GlassTheme.rounded(g,x,y,w,126,5,0xcc16181d,0xcc16181d);GlassTheme.border(g,x,y,w,126,5,GlassTheme.BORDER);
         text(g,fit(capture!=null?captureTitle:promptTitle,w-20),x+10,y+14,TEXT);
         if(capture==null) {
-            GlassTheme.rounded(g,x+10,y+35,w-20,26,5,0xff0c1423,0xff111e30);
+            GlassTheme.rounded(g,x+10,y+35,w-20,26,4,0x7322252c,0x7322252c);
             // Show the end of long paths while editing.
             String tail=input;while(textWidth(tail)>w-30 && !tail.isEmpty())tail=tail.substring(1);
             text(g,tail+((System.currentTimeMillis()/500)%2==0?"_":""),x+15,y+44,ACCENT);
@@ -227,43 +248,44 @@ public final class MacroScreen extends Screen {
     private void renderBinds(GuiGraphics g) {
         Profile profile=app.store.active();
         int pw=Math.max(100,width-202);
-        button(g,"profile",profile.name+"  v",10,62,pw,22,true,
+        button(g,"profile",profile.name+"  v",0,0,pw,22,false,
             ()->choose("Select profile",app.store.config.profiles.stream().map(p->p.name).toList(),i->{app.switchProfile(app.store.config.profiles.get(i).id);scroll=0;}),"Select active macro profile");
-        button(g,"+",width-186,63,24,()->ask("New profile name","New Profile",v->{if(v.isBlank())throw new IllegalArgumentException("Name required");Profile p=new Profile();p.name=v;app.store.config.profiles.add(p);app.switchProfile(p.id);}));
-        button(g,"Rename",width-157,63,57,()->ask("Rename profile",profile.name,v->{if(v.isBlank())throw new IllegalArgumentException("Name required");profile.name=v;save();}));
-        button(g,"Copy",width-96,63,42,()->{
+        button(g,"+",width-186,1,24,()->ask("New profile name","New Profile",v->{if(v.isBlank())throw new IllegalArgumentException("Name required");Profile p=new Profile();p.name=v;app.store.config.profiles.add(p);app.switchProfile(p.id);}));
+        button(g,"Rename",width-157,1,57,()->ask("Rename profile",profile.name,v->{if(v.isBlank())throw new IllegalArgumentException("Name required");profile.name=v;save();}));
+        button(g,"Copy",width-96,1,42,()->{
             Profile p=Store.JSON.fromJson(Store.JSON.toJson(profile),Profile.class);p.id=UUID.randomUUID().toString();p.name+=" Copy";for(Bind b:p.binds)b.id=UUID.randomUUID().toString();
             app.store.config.profiles.add(p);app.switchProfile(p.id);
         });
-        button(g,"Del",width-50,63,40,()->deleteProfile(profile));
-        button(g,"+ Macro bind",10,90,102,()->{Bind b=new Bind();b.macroId=macro.id;profile.binds.add(b);save();});
-        button(g,"+ Profile key",118,90,108,()->{Switch s=new Switch();s.first=profile.id;app.store.config.switches.add(s);save();});
-        button(g,"Keys",232,90,49,this::settingsKeys);
-        int top=118,bottom=bodyBottom,total=profile.binds.size()+app.store.config.switches.size();
+        button(g,"Del",width-50,1,40,()->deleteProfile(profile));
+        button(g,"+ Macro bind",0,28,102,()->{Bind b=new Bind();b.macroId=macro.id;profile.binds.add(b);profilesPage=false;save();});
+        button(g,"+ Profile key",110,28,108,()->{Switch s=new Switch();s.first=profile.id;app.store.config.switches.add(s);profilesPage=true;save();});
+        button(g,"Keys",228,28,49,this::settingsKeys);
+        int macroCount=profilesPage?0:profile.binds.size();
+        int top=58,bottom=bodyBottom,total=macroCount+(profilesPage?app.store.config.switches.size():0);
         int row=68,visible=Math.max(1,(bottom-top)/row);scroll=Math.max(0,Math.min(scroll,Math.max(0,total-visible)));
         g.enableScissor(10,top,width-10,bottom);
         for(int index=scroll;index<Math.min(total,scroll+visible+1);index++) {
             int y=top+(index-scroll)*row;GlassTheme.panel(g,10,y,width-20,row-7);
-            if(index<profile.binds.size()) {
+            if(index<macroCount) {
                 Bind b=profile.binds.get(index);Macro m=app.store.macro(b.macroId);
                 button(g,"trigger"+index,keyName(b.mouse,b.code),16,y+5,91,20,false,
                     ()->captureAny("Press any key or mouse button",(mouse,code)->{b.mouse=mouse;b.code=code;save();}),"Keyboard or mouse, including Mouse 4 and 5");
                 button(g,"macro"+index,m==null?"Choose macro":m.name,113,y+5,Math.max(70,width-159),20,false,
                     ()->choose("Macro for this bind",app.store.config.macros.stream().map(a->a.folder.isEmpty()?a.name:a.folder+" / "+a.name).toList(),i->{b.macroId=app.store.config.macros.get(i).id;save();}),"Choose macro");
                 button(g,"x",width-39,y+5,22,()->{app.playback.stop(b.id);profile.binds.remove(b);save();});
-                button(g,"mode"+index,modeName(b.mode)+"  v",16,y+30,156,20,true,
+                button(g,"mode"+index,modeName(b.mode)+"  v",16,y+30,156,20,false,
                     ()->choose("Playback behavior",List.of("Play Once","Repeat while held","Toggle until pressed again"),i->{b.mode=Mode.values()[i];save();}),"Playback is stopped by screens, focus loss and panic");
                 String conflict=conflict(b.mouse,b.code,b,null);
                 if(conflict.isEmpty()) text(g,"Ready",180,y+36,MUTED);
                 else button(g,"conflict"+index,"! "+conflict,180,y+30,Math.max(20,width-196),20,false,()->status=conflict,conflict);
             } else {
-                Switch s=app.store.config.switches.get(index-profile.binds.size());
+                Switch s=app.store.config.switches.get(index-macroCount);
                 button(g,"switchkey"+index,keyName(s.mouse,s.code),16,y+5,91,20,false,
                     ()->captureAny("Profile switch: press a key or mouse button",(mouse,code)->{s.mouse=mouse;s.code=code;save();}),"Global profile switch key");
                 button(g,"target"+index,"To: "+profileName(s.first),113,y+5,Math.max(70,width-159),20,false,
                     ()->choose("Switch to profile",app.store.config.profiles.stream().map(p->p.name).toList(),i->{s.first=app.store.config.profiles.get(i).id;save();}),"First target profile");
                 button(g,"x",width-39,y+5,22,()->{app.store.config.switches.remove(s);save();});
-                button(g,"second"+index,s.second.isBlank()?"One-way switch":"Alternate: "+profileName(s.second),16,y+30,156,20,true,
+                button(g,"second"+index,s.second.isBlank()?"One-way switch":"Alternate: "+profileName(s.second),16,y+30,156,20,false,
                     ()->{List<String> names=new ArrayList<>();names.add("One-way (no alternate)");names.addAll(app.store.config.profiles.stream().map(p->p.name).toList());
                         choose("Optional second profile on the same key",names,i->{s.second=i==0?"":app.store.config.profiles.get(i-1).id;save();});},"Set two targets to alternate profiles with this key");
                 String conflict=conflict(s.mouse,s.code,null,s);
@@ -274,7 +296,7 @@ public final class MacroScreen extends Screen {
         if(total==0)text(g,"Add a macro bind or a profile switch key.",18,top+14,MUTED);
         g.disableScissor();
         // Remove hit targets outside the clipped list viewport.
-        hits.removeIf(h->h.y>=top && h.y+h.h>bottom);
+        hits.removeIf(h->h.y>=PAGE_Y+top && h.y+h.h>PAGE_Y+bottom);
     }
     private String profileName(String id) {return app.store.config.profiles.stream().filter(p->p.id.equals(id)).map(p->p.name).findFirst().orElse("Missing profile");}
     private static String modeName(Mode m){return switch(m){case ONCE->"Play Once";case HELD->"Repeat while held";case TOGGLE->"Toggle";};}
@@ -380,8 +402,9 @@ public final class MacroScreen extends Screen {
         if(promptTitle!=null||choices!=null) {clickHit(event);return true;}
         if(picker||menu) {if(!clickHit(event)){picker=false;menu=false;}return true;}
         if(clickHit(event))return true;
-        if(tab==0 && event.x()>=left+8 && event.y()>=timelineTop && event.y()<bodyBottom) {
-            int i=scroll+((int)event.y()-timelineTop)/rowHeight;
+        double px=event.x()-PAGE_X,py=event.y()-PAGE_Y;
+        if(tab==0 && px>=0 && px<PAGE_W && py>=timelineTop && py<bodyBottom) {
+            int i=scroll+((int)py-timelineTop)/rowHeight;
             if(i<macro.steps.size()) {
                 selected=i;
                 if(event.button()==1) {Step s=macro.steps.get(i);if(s.type==Type.KEY||s.type==Type.MOUSE){checkpoint();s.down=!s.down;}}
@@ -396,18 +419,23 @@ public final class MacroScreen extends Screen {
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy) {
         e=scaled(e);
         if(drag>=0) {
-            if(e.y()<timelineTop+10)scroll=Math.max(0,scroll-1);
-            if(e.y()>bodyBottom-12)scroll=Math.min(Math.max(0,macro.steps.size()-1),scroll+1);
-            drop=Math.max(0,Math.min(macro.steps.size(),scroll+((int)e.y()-timelineTop+rowHeight/2)/rowHeight));return true;
+            double py=e.y()-PAGE_Y;
+            if(py<timelineTop+10)scroll=Math.max(0,scroll-1);
+            if(py>bodyBottom-12)scroll=Math.min(Math.max(0,macro.steps.size()-1),scroll+1);
+            drop=Math.max(0,Math.min(macro.steps.size(),scroll+((int)py-timelineTop+rowHeight/2)/rowHeight));return true;
         }return false;
     }
     @Override public boolean mouseReleased(MouseButtonEvent e) {
         if(drag>=0) {if(drop!=drag && drop!=drag+1) {checkpoint();Step s=macro.steps.remove(drag);int to=drop>drag?drop-1:drop;macro.steps.add(to,s);selected=to;UiSounds.tick();}drag=-1;drop=-1;return true;}return false;
     }
-    private MouseButtonEvent scaled(MouseButtonEvent e) {return new MouseButtonEvent(e.x()/uiScale,e.y()/uiScale,e.buttonInfo());}
+    private MouseButtonEvent scaled(MouseButtonEvent e) {return new MouseButtonEvent((e.x()-windowX)/uiScale,(e.y()-windowY)/uiScale,e.buttonInfo());}
     public float uiScale() {return uiScale;}
+    public float screenX(float windowLocalX) {return windowX+windowLocalX*uiScale;}
+    public float screenY(float windowLocalY) {return windowY+windowLocalY*uiScale;}
     @Override public void removed() {UiSounds.close();}
     @Override public boolean mouseScrolled(double mx,double my,double sx,double sy) {
+        double x=(mx-windowX)/uiScale,y=(my-windowY)/uiScale;
+        if(x<0||y<0||x>=WINDOW_W||y>=WINDOW_H)return false;
         if(choices!=null){choiceScroll-=(int)Math.signum(sy)*3;return true;}
         if(promptTitle!=null||capture!=null)return true;
         if(picker)pickerScroll-=(int)Math.signum(sy)*3;else scroll=Math.max(0,scroll-(int)Math.signum(sy)*3);return true;
