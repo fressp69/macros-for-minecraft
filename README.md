@@ -1,6 +1,8 @@
 # Macros for Minecraft
 
-A client-only Fabric macro recorder, editor and profile key binder for **Minecraft 1.21.11**, inspired by the layout of Synapse 4. Custom Minecraft-drawn widgets, dark theme, green accents, hover transitions and built-in UI click sounds at different pitches for click/record/stop. No Razer assets, GUI libraries, Kotlin, or Shadow plugin.
+A client-only Fabric macro recorder, editor and profile key binder for **Minecraft 1.21.11**. The GUI uses a blue glass theme inspired by OneLauncher and OneClient: rounded translucent slate panels, Minecraft menu blur, blue accents, Poppins typography, hover/press transitions and the exact OneConfig click/open/close/slider interaction effects. All widgets are drawn with Minecraft primitives. No GUI libraries, Kotlin, or Shadow plugin are used.
+
+Sound and font licenses and attribution are included in the jar; see [THIRD_PARTY.md](THIRD_PARTY.md). The OneConfig attribution is also visible in the editor and its dialogs. The mod remains independent of OneConfig, with its own playback and editing code.
 
 ## Install
 
@@ -89,4 +91,4 @@ Unit tests cover 1 ms ordering, focus-loss cleanup, shared-key ownership, nested
 - **Safety:** while holding a macro-generated movement key, open chat, inventory, pause, alt-tab, disconnect, switch profiles and press F9. Check that no macro-owned keys remain held, and nothing restarts on return. Make a macro emit its own trigger and confirm there is no recursion.
 - **Polish:** try every available GUI scale, narrow/fullscreen windows, long names, folder names and long timelines. Check hover transitions, scroll clipping and click/record/stop sounds under your Minecraft UI sound settings.
 
-Not affiliated with Razer or Mojang.
+Not affiliated with Polyfrost, Razer, or Mojang.

@@ -4,8 +4,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.*;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 import dev.fressp.macros.mixin.*;
 import java.util.*;
@@ -155,6 +153,9 @@ public final class MacrosClient implements ClientModInitializer {
         MacroScreen screen = recordingScreen;
         recordingScreen = null;
         mc().setScreen(screen == null ? new MacroScreen(this) : screen);
+        UiSounds.open();
     }
-    public void sound(float pitch) { mc().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch)); }
+    public void sound(float pitch) {
+        if(pitch>1.2f)UiSounds.record();else if(pitch<.9f)UiSounds.stop();else if(pitch>1.05f)UiSounds.tick();else UiSounds.click();
+    }
 }

@@ -30,8 +30,11 @@ Four config tests cover the End default, one-time migration from the old Right S
 - A synthetic trigger does not recursively start another macro.
 - JSON reload preserves macros, key binds and profile switch bindings.
 - Recorded, fixed and no-delay recording modes capture down/up edges. Fixed delays equal the configured 40 ms and no-delay mode omits delay steps. F8 returns to the editor.
+- A mouse click mapped through the glass GUI's scaled coordinates adds a Delay row, and Undo/Redo restores the expected timeline states.
 
 Screenshots of the empty/populated editor and key binds at GUI scales 1 and 2 were generated and visually inspected. Larger requested scales on the default 854×480 test window are clamped by Minecraft; high-resolution fullscreen testing of every available scale remains a manual check.
+
+The blue glass redesign also generates a profile chooser screenshot. Controls use a minimum 640×360 logical canvas with matching render/input transforms on smaller Minecraft GUI sizes. Poppins and the OneConfig click/open/close/slider assets load through Minecraft resources; the four effect files' Git blob hashes match upstream exactly. Required OneConfig attribution is drawn after overlays so it remains visible in dialogs. License texts are packaged in `licenses/`, with details in `THIRD_PARTY.md`. Sound audibility under the user's device/volume settings remains a manual check.
 
 A separate development client reached the main menu without mod or mixin errors. Development clients report expected offline-session/Realms authentication messages; the tests use local singleplayer only.
 

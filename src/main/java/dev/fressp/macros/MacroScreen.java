@@ -5,6 +5,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.*;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 import java.nio.file.*;
 import java.util.*;
@@ -13,7 +16,9 @@ import static dev.fressp.macros.Model.*;
 
 /** All controls are drawn and hit-tested here; no external GUI toolkit or vanilla widgets. */
 public final class MacroScreen extends Screen {
-    private static final int BG=0xff222222, PANEL=0xff111111, GREEN=0xff50db20, TEXT=0xffe3e3e3, MUTED=0xff999999;
+    private static final int ACCENT=GlassTheme.HIGHLIGHT, TEXT=GlassTheme.TEXT, MUTED=GlassTheme.MUTED;
+    private static final Style UI_FONT=Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("minecraft_macros","ui")));
+    private static final String ATTRIBUTION="Powered by OneConfig - get OneConfig from the original creators at https://polyfrost.org/oneconfig";
     private record Hit(int x,int y,int w,int h,Runnable run,String tip) {
         boolean contains(double mx,double my) { return mx>=x && my>=y && mx<x+w && my<y+h; }
     }
@@ -36,6 +41,10 @@ public final class MacroScreen extends Screen {
     private int mouseX,mouseY,left,timelineTop=110,rowHeight=25;
     private long lastFrame=System.nanoTime();
     private float elapsed;
+    private float uiScale=1f;
+    private int bodyBottom, footerHeight;
+    private long pressedUntil;
+    private double pressedX=-1,pressedY=-1;
 
     public MacroScreen(MacrosClient app) {
         super(Component.literal("Macros for Minecraft")); this.app=app;
@@ -45,47 +54,68 @@ public final class MacroScreen extends Screen {
     }
     @Override public boolean isPauseScreen() { return false; }
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt) { }
-    private String fit(String text,int width) { return font.plainSubstrByWidth(text,Math.max(0,width)); }
-    private void text(GuiGraphics g,String t,int x,int y,int color) { g.drawString(font,t,x,y,color,false); }
+    private Component styled(String text) {return Component.literal(text).withStyle(UI_FONT);}
+    private int textWidth(String text) {return font.width(styled(text));}
+    private String fit(String text,int width) {
+        int lo=0,hi=text.length();
+        while(lo<hi){int mid=(lo+hi+1)/2;if(textWidth(text.substring(0,mid))<=Math.max(0,width))lo=mid;else hi=mid-1;}
+        if(lo>0 && Character.isHighSurrogate(text.charAt(lo-1)))lo--;
+        return text.substring(0,lo);
+    }
+    private void text(GuiGraphics g,String t,int x,int y,int color) { g.drawString(font,styled(t),x,y,color,false); }
     private void button(GuiGraphics g,String id,String label,int x,int y,int w,int h,boolean accent,Runnable run,String tip) {
         Hit hit=new Hit(x,y,w,h,run,tip); hits.add(hit);
         float target=hit.contains(mouseX,mouseY)?1:0;
         float a=hover.getOrDefault(id,0f); a += (target-a)*Math.min(1,elapsed/0.10f); hover.put(id,a);
-        int base=accent?0x24471b:0x292929;
-        int r=(base>>16&255)+(int)(a*14), green=(base>>8&255)+(int)(a*27), b=(base&255)+(int)(a*9);
-        g.fill(x,y,x+w,y+h,0xff000000|r<<16|green<<8|b);
-        if (accent || a>0.02f) g.fill(x,y+h-1,x+w,y+h,accent?GREEN:0xff3e662f);
-        text(g,fit(label,w-10),x+5,y+(h-8)/2,accent?GREEN:TEXT);
+        boolean pressed=System.nanoTime()<pressedUntil && hit.contains(pressedX,pressedY);
+        GlassTheme.button(g,x,y,w,h,accent,a,pressed);
+        text(g,fit(label,w-12),x+6,y+(h-10)/2,TEXT);
     }
     private void button(GuiGraphics g,String label,int x,int y,int w,Runnable run) { button(g,label+":"+x+":"+y,label,x,y,w,20,false,run,""); }
     @Override public void render(GuiGraphics g,int mx,int my,float dt) {
+        int screenWidth=width,screenHeight=height;
+        uiScale=Math.min(1f,Math.min(width/640f,height/360f));
+        width=Math.round(width/uiScale);height=Math.round(height/uiScale);
+        g.pose().pushMatrix();g.pose().scale(uiScale,uiScale);
+        try {renderCanvas(g,(int)(mx/uiScale),(int)(my/uiScale),dt);}
+        finally {g.pose().popMatrix();width=screenWidth;height=screenHeight;}
+    }
+    private void renderCanvas(GuiGraphics g,int mx,int my,float dt) {
         long now=System.nanoTime(); elapsed=Math.min(.1f,(now-lastFrame)/1_000_000_000f); lastFrame=now;
         mouseX=mx; mouseY=my; hits.clear(); left=width>=560?156:Math.max(87,width/4);
-        g.fill(0,0,width,height,BG); g.fill(0,0,width,27,0xff080808);
-        text(g,"M",12,10,GREEN); text(g,"MACROS FOR MINECRAFT",29,10,TEXT);
-        button(g,"Close",width-47,4,40,this::onClose);
+        var creditLines=font.split(styled(ATTRIBUTION),width-20);
+        footerHeight=23+creditLines.size()*11;bodyBottom=height-footerHeight-6;
+        renderBlurredBackground(g);
+        g.fillGradient(0,0,width,height,0xd0101827,0xe0080f1b);
+        g.fillGradient(0,0,width,height,0x202b4bff,0x001b314b);
+        GlassTheme.rounded(g,8,4,18,19,5,0xff5276ff,0xff293ece);
+        text(g,"M",13,8,TEXT); text(g,"MACROS FOR MINECRAFT",34,9,TEXT);
+        button(g,"Close",width-56,4,48,this::onClose);
         button(g,"tab0","MY MACROS",10,32,102,22,tab==0,()->{tab=0;scroll=0;},"Timeline editor");
         button(g,"tab1","KEY BINDS",118,32,94,22,tab==1,()->{tab=1;scroll=0;},"Bindings and profiles");
         text(g,fit(app.store.active().name,width-235),222,39,MUTED);
         if(tab==0) renderEditor(g); else renderBinds(g);
-        g.fill(0,height-24,width,height,0xff171717);
-        String footer=status.isEmpty()?keyName(false,app.store.config.editorKey)+" editor | "+keyName(false,app.store.config.stopRecordKey)+" stop rec | "+keyName(false,app.store.config.panicKey)+" panic":status;
-        text(g,fit(footer,width-16),8,height-16,app.store.error.isEmpty()?MUTED:0xffff8060);
         if(picker) {g.nextStratum();renderPicker(g);}
         if(menu) {g.nextStratum();renderMenu(g);}
         if(promptTitle!=null || capture!=null || choices!=null) {g.nextStratum();renderModal(g);}
         else for(Hit h:hits) if(!h.tip.isEmpty() && h.contains(mx,my)) {
-            int tw=Math.min(width-16,font.width(h.tip)+12), tx=Math.min(mx+8,width-tw-4),ty=Math.min(my+18,height-40);
+            int tw=Math.min(width-16,textWidth(h.tip)+16), tx=Math.min(mx+8,width-tw-4),ty=Math.min(my+18,bodyBottom-22);
             g.nextStratum();
-            g.fill(tx,ty,tx+tw,ty+18,0xff050505); text(g,fit(h.tip,tw-10),tx+5,ty+5,TEXT); break;
+            GlassTheme.panel(g,tx,ty,tw,21); text(g,fit(h.tip,tw-12),tx+6,ty+5,TEXT); break;
         }
+        g.nextStratum();g.fill(0,height-footerHeight,width,height,0xd0101826);
+        g.fill(10,height-footerHeight,width-10,height-footerHeight+1,0x305a7fae);
+        String footer=status.isEmpty()?keyName(false,app.store.config.editorKey)+" editor  /  "+keyName(false,app.store.config.stopRecordKey)+" stop recording  /  "+keyName(false,app.store.config.panicKey)+" panic":status;
+        text(g,fit(footer,width-20),10,height-footerHeight+5,app.store.error.isEmpty()?MUTED:0xffffa28c);
+        int creditY=height-footerHeight+19;
+        for(var line:creditLines){g.drawString(font,line,10,creditY,0xffa9b9d8,false);creditY+=11;}
     }
     private void renderEditor(GuiGraphics g) {
         int pickerWidth=Math.min(210,width-141);
         button(g,"picker",macro.name+(dirty?" *":"")+"  v",10,61,pickerWidth,22,false,()->{picker=!picker;menu=false;},"Select, search and sort macros");
         button(g,"...",pickerWidth+16,62,25,()->{menu=!menu;picker=false;});
         button(g,"New Macro",pickerWidth+47,62,83,this::newMacro);
-        g.fill(10,91,left,height-30,PANEL);
+        GlassTheme.panel(g,10,91,left-10,bodyBottom-91);
         text(g,"ADD",20,103,MUTED);
         button(g,"Delay",17,116,left-24,()->{checkpoint();macro.steps.add(insertion(),new Step(Type.DELAY,0,false,macro.defaultDelay));});
         button(g,width>=560?"Keyboard Function":"Keyboard",17,140,left-24,()->captureInput("Press a keyboard key",false,(mouse,code)->addPair(false,code)));
@@ -99,7 +129,7 @@ public final class MacroScreen extends Screen {
             text(g,"Delete removes",20,299,MUTED);
         }
         int x=left+8,w=width-x-10;
-        g.fill(x,91,width-10,height-30,PANEL);
+        GlassTheme.panel(g,x,91,width-x-10,bodyBottom-91);
         // Toolbar wraps on narrow GUI scales.
         button(g,"delay","Delay "+macro.defaultDelay+" ms",x+5,95,Math.min(113,w/2-7),20,false,
             ()->ask("Default delay (milliseconds)",""+macro.defaultDelay,v->{long n=number(v,0,86400000);checkpoint();macro.defaultDelay=n;}),"Default delay for newly added inputs");
@@ -115,16 +145,15 @@ public final class MacroScreen extends Screen {
         } else {
             timelineTop=167; button(g,"Redo",x+5,143,42,this::redo); button(g,"Save",x+52,143,48,this::save);
         }
-        int visible=Math.max(1,(height-32-timelineTop)/rowHeight);
+        int visible=Math.max(1,(bodyBottom-1-timelineTop)/rowHeight);
         scroll=Math.max(0,Math.min(scroll,Math.max(0,macro.steps.size()-visible)));
-        g.enableScissor(x,timelineTop,width-10,height-31);
+        g.enableScissor(x,timelineTop,width-10,bodyBottom);
         for(int i=scroll;i<Math.min(macro.steps.size(),scroll+visible+1);i++) {
             Step s=macro.steps.get(i); int y=timelineTop+(i-scroll)*rowHeight;
-            g.fill(x+1,y,width-12,y+rowHeight-1,i==selected?0xff253121:0xff131313);
-            if(myOver(x,y,w,rowHeight)) g.fill(x+1,y,width-12,y+rowHeight-1,i==selected?0xff2d4025:0xff1d221b);
-            int color=s.type==Type.KEY?GREEN:s.type==Type.MOUSE?0xffffa300:s.type==Type.DELAY?0xff858585:0xffff526e;
-            String icon=s.type==Type.KEY?"K":s.type==Type.MOUSE?"M":s.type==Type.DELAY?"O":"L";
-            g.fill(x+10,y+7,x+20,y+17,color); text(g,icon,x+12,y+8,0xff101010);
+            boolean over=myOver(x,y,w,rowHeight);
+            GlassTheme.rounded(g,x+4,y+1,w-9,rowHeight-3,4,i==selected?0xb02b4b97:over?0x8041597a:0x182f4362,i==selected?0xa0213870:over?0x60324766:0x10304058);
+            int color=s.type==Type.KEY?ACCENT:s.type==Type.MOUSE?0xffffc178:s.type==Type.DELAY?0xff9db0c9:0xffc0a1ff;
+            GlassTheme.icon(g,s.type,x+10,y+7,color);
             String label=switch(s.type) {
                 case DELAY -> s.ms+" ms";
                 case KEY,MOUSE -> (s.down?"\u2193  ":"\u2191  ")+keyName(s.type==Type.MOUSE,s.code);
@@ -137,19 +166,19 @@ public final class MacroScreen extends Screen {
             button(g,"del"+i,"x",width-35,y+3,18,18,false,()->remove(index),"Delete row");
         }
         if(macro.steps.isEmpty()) text(g,fit("Add an input or click Record",w-24),x+12,timelineTop+18,MUTED);
-        if(drop>=0 && drag>=0) g.fill(x,timelineTop+(drop-scroll)*rowHeight,width-12,timelineTop+(drop-scroll)*rowHeight+2,GREEN);
+        if(drop>=0 && drag>=0) g.fill(x,timelineTop+(drop-scroll)*rowHeight,width-12,timelineTop+(drop-scroll)*rowHeight+2,ACCENT);
         g.disableScissor();
-        hits.removeIf(h->h.y>=timelineTop && h.y+h.h>height-31);
+        hits.removeIf(h->h.y>=timelineTop && h.y+h.h>bodyBottom);
         if(macro.steps.size()>visible) {
-            int track=height-32-timelineTop, thumb=Math.max(10,track*visible/macro.steps.size());
+            int track=bodyBottom-1-timelineTop, thumb=Math.max(10,track*visible/macro.steps.size());
             int sy=timelineTop+(track-thumb)*scroll/Math.max(1,macro.steps.size()-visible);
-            g.fill(width-13,sy,width-11,sy+thumb,0xff666666);
+            GlassTheme.rounded(g,width-15,sy,3,thumb,1,0xff809dca,0xff456aa4);
         }
     }
     private boolean myOver(int x,int y,int w,int h) {return mouseX>=x && mouseX<x+w && mouseY>=y && mouseY<y+h;}
     private void renderPicker(GuiGraphics g) {
-        hits.clear(); int w=Math.min(310,width-20), bottom=Math.min(height-28,340);
-        g.fill(10,84,10+w,bottom,0xff030303); g.fill(11,85,9+w,bottom-1,0xff111111);
+        hits.clear(); int w=Math.min(310,width-20), bottom=Math.min(bodyBottom,340);
+        GlassTheme.panel(g,10,84,w,bottom-84);
         button(g,"Search: "+search,18,92,w-16,()->ask("Search macros",search,v->{search=v;pickerScroll=0;picker=true;}));
         button(g,"sort",sortReverse?"Sort: Z to A":"Sort: A to Z",18,118,w-16,20,false,()->sortReverse=!sortReverse,"Grouped by folder, then name");
         List<Macro> list=app.store.config.macros.stream().filter(m->(m.folder+"/"+m.name).toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT)))
@@ -163,17 +192,17 @@ public final class MacroScreen extends Screen {
     }
     private void renderMenu(GuiGraphics g) {
         hits.clear(); int x=Math.min(width-160,Math.min(210,width-141)+16),y=85;
-        g.fill(x-1,y-1,x+151,y+170,0xff666666);g.fill(x,y,x+150,y+169,0xff050505);
+        GlassTheme.panel(g,x-2,y-2,154,174);
         String[] names={"Add","Import","Rename","Duplicate","Export","Delete","Folder"};
         Runnable[] actions={this::newMacro,this::importMacro,()->ask("Rename macro",macro.name,v->{if(v.isBlank())throw new IllegalArgumentException("Name required");checkpoint();macro.name=v;}),this::duplicate,this::exportMacro,this::deleteMacro,
             ()->ask("Folder (blank = root)",macro.folder,v->{checkpoint();macro.folder=v;})};
         for(int i=0;i<names.length;i++) {Runnable action=actions[i];button(g,names[i],x+3,y+3+i*23,144,()->{menu=false;action.run();});}
     }
     private void renderModal(GuiGraphics g) {
-        hits.clear();g.fill(0,0,width,height,0xc0000000);
+        hits.clear();g.fill(0,0,width,height,0xb0060d1b);
         if(choices!=null) {
-            int w=Math.min(380,width-24),x=(width-w)/2,y=24,bottom=height-30;
-            g.fill(x,y,x+w,bottom,0xff111111);g.fill(x,y,x+w,y+2,GREEN);
+            int w=Math.min(380,width-24),x=(width-w)/2,y=24,bottom=bodyBottom;
+            GlassTheme.panel(g,x,y,w,bottom-y);
             text(g,fit(choiceTitle,w-75),x+10,y+12,TEXT);
             button(g,"Cancel",x+w-63,y+5,55,()->choices=null);
             int count=Math.max(1,(bottom-y-38)/24);choiceScroll=Math.max(0,Math.min(choiceScroll,Math.max(0,choices.size()-count)));
@@ -183,13 +212,13 @@ public final class MacroScreen extends Screen {
             return;
         }
         int w=Math.min(400,width-24),x=(width-w)/2,y=Math.max(15,(height-126)/2);
-        g.fill(x,y,x+w,y+126,0xff171717);g.fill(x,y,x+w,y+2,GREEN);
+        GlassTheme.panel(g,x,y,w,126);
         text(g,fit(capture!=null?captureTitle:promptTitle,w-20),x+10,y+14,TEXT);
         if(capture==null) {
-            g.fill(x+10,y+35,x+w-10,y+61,0xff070707);
+            GlassTheme.rounded(g,x+10,y+35,w-20,26,5,0xff0c1423,0xff111e30);
             // Show the end of long paths while editing.
-            String tail=input;while(font.width(tail)>w-30 && !tail.isEmpty())tail=tail.substring(1);
-            text(g,tail+((System.currentTimeMillis()/500)%2==0?"_":""),x+15,y+44,GREEN);
+            String tail=input;while(textWidth(tail)>w-30 && !tail.isEmpty())tail=tail.substring(1);
+            text(g,tail+((System.currentTimeMillis()/500)%2==0?"_":""),x+15,y+44,ACCENT);
             button(g,"OK",x+w-118,y+82,48,this::submitPrompt);
         } else text(g,"Escape cancels",x+10,y+44,MUTED);
         button(g,"Cancel",x+w-64,y+82,54,()->{promptTitle=null;capture=null;});
@@ -210,11 +239,11 @@ public final class MacroScreen extends Screen {
         button(g,"+ Macro bind",10,90,102,()->{Bind b=new Bind();b.macroId=macro.id;profile.binds.add(b);save();});
         button(g,"+ Profile key",118,90,108,()->{Switch s=new Switch();s.first=profile.id;app.store.config.switches.add(s);save();});
         button(g,"Keys",232,90,49,this::settingsKeys);
-        int top=118,bottom=height-31,total=profile.binds.size()+app.store.config.switches.size();
+        int top=118,bottom=bodyBottom,total=profile.binds.size()+app.store.config.switches.size();
         int row=68,visible=Math.max(1,(bottom-top)/row);scroll=Math.max(0,Math.min(scroll,Math.max(0,total-visible)));
         g.enableScissor(10,top,width-10,bottom);
         for(int index=scroll;index<Math.min(total,scroll+visible+1);index++) {
-            int y=top+(index-scroll)*row;g.fill(10,y,width-10,y+row-4,PANEL);
+            int y=top+(index-scroll)*row;GlassTheme.panel(g,10,y,width-20,row-7);
             if(index<profile.binds.size()) {
                 Bind b=profile.binds.get(index);Macro m=app.store.macro(b.macroId);
                 button(g,"trigger"+index,keyName(b.mouse,b.code),16,y+5,91,20,false,
@@ -344,12 +373,14 @@ public final class MacroScreen extends Screen {
         return InputConstants.Type.KEYSYM.getOrCreate(code).getDisplayName().getString();
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean twice) {
-        if(capture!=null && (captureMouse||captureAny)) {BiConsumer<Boolean,Integer> action=capture;capture=null;action.accept(true,event.button());return true;}
+        event=scaled(event);
+        pressedX=event.x();pressedY=event.y();pressedUntil=System.nanoTime()+120_000_000L;
+        if(capture!=null && (captureMouse||captureAny)) {BiConsumer<Boolean,Integer> action=capture;capture=null;action.accept(true,event.button());UiSounds.tick();return true;}
         if(capture!=null)return true;
         if(promptTitle!=null||choices!=null) {clickHit(event);return true;}
         if(picker||menu) {if(!clickHit(event)){picker=false;menu=false;}return true;}
         if(clickHit(event))return true;
-        if(tab==0 && event.x()>=left+8 && event.y()>=timelineTop && event.y()<height-31) {
+        if(tab==0 && event.x()>=left+8 && event.y()>=timelineTop && event.y()<bodyBottom) {
             int i=scroll+((int)event.y()-timelineTop)/rowHeight;
             if(i<macro.steps.size()) {
                 selected=i;
@@ -363,15 +394,19 @@ public final class MacroScreen extends Screen {
         for(int i=hits.size()-1;i>=0;i--) {Hit h=hits.get(i);if(h.contains(e.x(),e.y())) {app.sound(1f);h.run.run();return true;}}return false;
     }
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy) {
+        e=scaled(e);
         if(drag>=0) {
             if(e.y()<timelineTop+10)scroll=Math.max(0,scroll-1);
-            if(e.y()>height-45)scroll=Math.min(Math.max(0,macro.steps.size()-1),scroll+1);
+            if(e.y()>bodyBottom-12)scroll=Math.min(Math.max(0,macro.steps.size()-1),scroll+1);
             drop=Math.max(0,Math.min(macro.steps.size(),scroll+((int)e.y()-timelineTop+rowHeight/2)/rowHeight));return true;
         }return false;
     }
     @Override public boolean mouseReleased(MouseButtonEvent e) {
-        if(drag>=0) {if(drop!=drag && drop!=drag+1) {checkpoint();Step s=macro.steps.remove(drag);int to=drop>drag?drop-1:drop;macro.steps.add(to,s);selected=to;}drag=-1;drop=-1;return true;}return false;
+        if(drag>=0) {if(drop!=drag && drop!=drag+1) {checkpoint();Step s=macro.steps.remove(drag);int to=drop>drag?drop-1:drop;macro.steps.add(to,s);selected=to;UiSounds.tick();}drag=-1;drop=-1;return true;}return false;
     }
+    private MouseButtonEvent scaled(MouseButtonEvent e) {return new MouseButtonEvent(e.x()/uiScale,e.y()/uiScale,e.buttonInfo());}
+    public float uiScale() {return uiScale;}
+    @Override public void removed() {UiSounds.close();}
     @Override public boolean mouseScrolled(double mx,double my,double sx,double sy) {
         if(choices!=null){choiceScroll-=(int)Math.signum(sy)*3;return true;}
         if(promptTitle!=null||capture!=null)return true;
