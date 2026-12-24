@@ -36,7 +36,7 @@ public final class Store {
         ids.clear();
         for (Profile p : c.profiles) {
             if (p == null || p.id == null || p.name == null || p.binds == null || !ids.add(p.id)) throw new IllegalArgumentException("Invalid profile");
-            for (Bind b : p.binds) if (b == null || b.mode == null || b.macroId == null || b.code < -1 || b.code > (b.mouse ? 7 : 348)) throw new IllegalArgumentException("Invalid bind");
+            for (Bind b : p.binds) if (b == null || b.id == null || b.mode == null || b.macroId == null || b.code < -1 || b.code > (b.mouse ? 7 : 348)) throw new IllegalArgumentException("Invalid bind");
         }
         for (Switch s : c.switches) if (s == null || s.first == null || s.second == null || s.code < -1 || s.code > (s.mouse ? 7 : 348)) throw new IllegalArgumentException("Invalid profile switch");
     }

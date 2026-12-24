@@ -24,6 +24,7 @@ public final class Model {
         public List<Step> steps = new ArrayList<>();
     }
     public static final class Bind {
+        public String id = UUID.randomUUID().toString();
         public boolean mouse;
         public int code = -1;
         public String macroId = "";

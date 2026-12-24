@@ -28,6 +28,11 @@ public final class MacroScreen extends Screen {
     private Consumer<String> submit;
     private BiConsumer<Boolean,Integer> capture;
     private boolean captureMouse;
+    private boolean captureAny;
+    private List<String> choices;
+    private String choiceTitle;
+    private IntConsumer choose;
+    private int choiceScroll;
     private int mouseX,mouseY,left,timelineTop=110,rowHeight=25;
     private long lastFrame=System.nanoTime();
     private float elapsed;
@@ -66,7 +71,7 @@ public final class MacroScreen extends Screen {
         text(g,fit(footer,width-16),8,height-16,app.store.error.isEmpty()?MUTED:0xffff8060);
         if(picker) renderPicker(g);
         if(menu) renderMenu(g);
-        if(promptTitle!=null || capture!=null) renderModal(g);
+        if(promptTitle!=null || capture!=null || choices!=null) renderModal(g);
         else for(Hit h:hits) if(!h.tip.isEmpty() && h.contains(mx,my)) {
             int tw=Math.min(width-16,font.width(h.tip)+12), tx=Math.min(mx+8,width-tw-4),ty=Math.min(my+18,height-40);
             g.fill(tx,ty,tx+tw,ty+18,0xff050505); text(g,fit(h.tip,tw-10),tx+5,ty+5,TEXT); break;
@@ -162,6 +167,17 @@ public final class MacroScreen extends Screen {
     }
     private void renderModal(GuiGraphics g) {
         hits.clear();g.fill(0,0,width,height,0xc0000000);
+        if(choices!=null) {
+            int w=Math.min(380,width-24),x=(width-w)/2,y=24,bottom=height-30;
+            g.fill(x,y,x+w,bottom,0xff111111);g.fill(x,y,x+w,y+2,GREEN);
+            text(g,fit(choiceTitle,w-75),x+10,y+12,TEXT);
+            button(g,"Cancel",x+w-63,y+5,55,()->choices=null);
+            int count=Math.max(1,(bottom-y-38)/24);choiceScroll=Math.max(0,Math.min(choiceScroll,Math.max(0,choices.size()-count)));
+            for(int i=choiceScroll;i<Math.min(choices.size(),choiceScroll+count);i++) {
+                int index=i;button(g,choices.get(i),x+8,y+33+(i-choiceScroll)*24,w-16,()->{choices=null;choose.accept(index);});
+            }
+            return;
+        }
         int w=Math.min(400,width-24),x=(width-w)/2,y=Math.max(15,(height-126)/2);
         g.fill(x,y,x+w,y+126,0xff171717);g.fill(x,y,x+w,y+2,GREEN);
         text(g,fit(capture!=null?captureTitle:promptTitle,w-20),x+10,y+14,TEXT);
@@ -175,7 +191,86 @@ public final class MacroScreen extends Screen {
         button(g,"Cancel",x+w-64,y+82,54,()->{promptTitle=null;capture=null;});
         text(g,fit(status,w-20),x+10,y+110,MUTED);
     }
-    private void renderBinds(GuiGraphics g) { text(g,"Key binds and profiles arrive in the next stage.",15,83,MUTED); }
+    private void renderBinds(GuiGraphics g) {
+        Profile profile=app.store.active();
+        int pw=Math.max(100,width-202);
+        button(g,"profile",profile.name+"  v",10,62,pw,22,true,
+            ()->choose("Select profile",app.store.config.profiles.stream().map(p->p.name).toList(),i->{app.switchProfile(app.store.config.profiles.get(i).id);scroll=0;}),"Select active macro profile");
+        button(g,"+",width-186,63,24,()->ask("New profile name","New Profile",v->{if(v.isBlank())throw new IllegalArgumentException("Name required");Profile p=new Profile();p.name=v;app.store.config.profiles.add(p);app.switchProfile(p.id);}));
+        button(g,"Rename",width-157,63,57,()->ask("Rename profile",profile.name,v->{if(v.isBlank())throw new IllegalArgumentException("Name required");profile.name=v;save();}));
+        button(g,"Copy",width-96,63,42,()->{
+            Profile p=Store.JSON.fromJson(Store.JSON.toJson(profile),Profile.class);p.id=UUID.randomUUID().toString();p.name+=" Copy";for(Bind b:p.binds)b.id=UUID.randomUUID().toString();
+            app.store.config.profiles.add(p);app.switchProfile(p.id);
+        });
+        button(g,"Del",width-50,63,40,()->deleteProfile(profile));
+        button(g,"+ Macro bind",10,90,102,()->{Bind b=new Bind();b.macroId=macro.id;profile.binds.add(b);save();});
+        button(g,"+ Profile key",118,90,108,()->{Switch s=new Switch();s.first=profile.id;app.store.config.switches.add(s);save();});
+        button(g,"Keys",232,90,49,this::settingsKeys);
+        int top=118,bottom=height-31,total=profile.binds.size()+app.store.config.switches.size();
+        int row=68,visible=Math.max(1,(bottom-top)/row);scroll=Math.max(0,Math.min(scroll,Math.max(0,total-visible)));
+        g.enableScissor(10,top,width-10,bottom);
+        for(int index=scroll;index<Math.min(total,scroll+visible+1);index++) {
+            int y=top+(index-scroll)*row;g.fill(10,y,width-10,y+row-4,PANEL);
+            if(index<profile.binds.size()) {
+                Bind b=profile.binds.get(index);Macro m=app.store.macro(b.macroId);
+                button(g,"trigger"+index,keyName(b.mouse,b.code),16,y+5,91,20,false,
+                    ()->captureAny("Press any key or mouse button",(mouse,code)->{b.mouse=mouse;b.code=code;save();}),"Keyboard or mouse, including Mouse 4 and 5");
+                button(g,"macro"+index,m==null?"Choose macro":m.name,113,y+5,Math.max(70,width-159),20,false,
+                    ()->choose("Macro for this bind",app.store.config.macros.stream().map(a->a.folder.isEmpty()?a.name:a.folder+" / "+a.name).toList(),i->{b.macroId=app.store.config.macros.get(i).id;save();}),"Choose macro");
+                button(g,"x",width-39,y+5,22,()->{app.playback.stop(b.id);profile.binds.remove(b);save();});
+                button(g,"mode"+index,modeName(b.mode)+"  v",16,y+30,156,20,true,
+                    ()->choose("Playback behavior",List.of("Play Once","Repeat while held","Toggle until pressed again"),i->{b.mode=Mode.values()[i];save();}),"Playback is stopped by screens, focus loss and panic");
+                String conflict=conflict(b.mouse,b.code,b,null);
+                text(g,fit(conflict.isEmpty()?"Ready":conflict,width-193),180,y+36,conflict.isEmpty()?MUTED:0xffffac50);
+            } else {
+                Switch s=app.store.config.switches.get(index-profile.binds.size());
+                button(g,"switchkey"+index,keyName(s.mouse,s.code),16,y+5,91,20,false,
+                    ()->captureAny("Profile switch: press a key or mouse button",(mouse,code)->{s.mouse=mouse;s.code=code;save();}),"Global profile switch key");
+                button(g,"target"+index,"To: "+profileName(s.first),113,y+5,Math.max(70,width-159),20,false,
+                    ()->choose("Switch to profile",app.store.config.profiles.stream().map(p->p.name).toList(),i->{s.first=app.store.config.profiles.get(i).id;save();}),"First target profile");
+                button(g,"x",width-39,y+5,22,()->{app.store.config.switches.remove(s);save();});
+                button(g,"second"+index,s.second.isBlank()?"One-way switch":"Alternate: "+profileName(s.second),16,y+30,156,20,true,
+                    ()->{List<String> names=new ArrayList<>();names.add("One-way (no alternate)");names.addAll(app.store.config.profiles.stream().map(p->p.name).toList());
+                        choose("Optional second profile on the same key",names,i->{s.second=i==0?"":app.store.config.profiles.get(i-1).id;save();});},"Set two targets to alternate profiles with this key");
+                String conflict=conflict(s.mouse,s.code,null,s);
+                text(g,fit(conflict.isEmpty()?"Profile switch":conflict,width-193),180,y+36,conflict.isEmpty()?MUTED:0xffffac50);
+            }
+        }
+        if(total==0)text(g,"Add a macro bind or a profile switch key.",18,top+14,MUTED);
+        g.disableScissor();
+        // Remove hit targets outside the clipped list viewport.
+        hits.removeIf(h->h.y>=top && (h.y<top || h.y+h.h>bottom));
+    }
+    private String profileName(String id) {return app.store.config.profiles.stream().filter(p->p.id.equals(id)).map(p->p.name).findFirst().orElse("Missing profile");}
+    private static String modeName(Mode m){return switch(m){case ONCE->"Play Once";case HELD->"Repeat while held";case TOGGLE->"Toggle";};}
+    private String conflict(boolean mouse,int code,Bind self,Switch switchSelf) {
+        if(code<0)return "Choose a trigger";
+        if(!mouse && (code==app.store.config.editorKey||code==app.store.config.panicKey||code==app.store.config.stopRecordKey))return "Reserved mod key";
+        for(Bind b:app.store.active().binds)if(b!=self&&b.mouse==mouse&&b.code==code)return "Conflicts with macro bind";
+        for(Switch s:app.store.config.switches)if(s!=switchSelf&&s.mouse==mouse&&s.code==code)return "Conflicts with profile key";
+        for(net.minecraft.client.KeyMapping key:minecraft.options.keyMappings) {
+            boolean match=mouse?key.matchesMouse(new MouseButtonEvent(0,0,new MouseButtonInfo(code,0))):key.matches(new KeyEvent(code,0,0));
+            if(match)return "Minecraft: "+Component.translatable(key.getName()).getString();
+        }
+        return "";
+    }
+    private void deleteProfile(Profile profile) {
+        if(app.store.config.profiles.size()==1){status="Keep at least one profile";return;}
+        ask("Type DELETE to remove "+profile.name,"",v->{if(!v.equals("DELETE"))throw new IllegalArgumentException("Type DELETE exactly");
+            app.playback.stopAll();app.store.config.profiles.remove(profile);app.store.config.switches.removeIf(s->s.first.equals(profile.id));
+            for(Switch s:app.store.config.switches)if(s.second.equals(profile.id))s.second="";
+            app.switchProfile(app.store.config.profiles.getFirst().id);
+        });
+    }
+    private void settingsKeys() {
+        choose("Mod control keys",List.of("Editor: "+keyName(false,app.store.config.editorKey),"Stop recording: "+keyName(false,app.store.config.stopRecordKey),"Panic: "+keyName(false,app.store.config.panicKey)),i->
+            captureInput("Choose keyboard key (Escape cancels)",false,(mouse,code)->{
+                int[] keys={app.store.config.editorKey,app.store.config.stopRecordKey,app.store.config.panicKey};
+                for(int k=0;k<keys.length;k++)if(k!=i&&keys[k]==code){status="Mod control keys must differ";return;}
+                if(i==0)app.store.config.editorKey=code;else if(i==1)app.store.config.stopRecordKey=code;else app.store.config.panicKey=code;save();
+            }));
+    }
+    private void choose(String title,List<String> items,IntConsumer action) {choices=items;choiceTitle=title;choose=action;choiceScroll=0;}
     private int insertion() { return selected>=0?Math.min(selected+1,macro.steps.size()):macro.steps.size(); }
     private void checkpoint() { undo.push(Store.JSON.toJson(macro));if(undo.size()>100)undo.removeLast();redo.clear();dirty=true;status="Unsaved changes"; }
     private void restore(String json) {
@@ -235,16 +330,17 @@ public final class MacroScreen extends Screen {
     }
     private void submitPrompt(){if(submit!=null)submit.accept(input.trim());}
     private static long number(String value,long min,long max) {long n=Long.parseLong(value);if(n<min||n>max)throw new IllegalArgumentException("Enter "+min+" to "+max);return n;}
-    private void captureInput(String title,boolean mouse,BiConsumer<Boolean,Integer> action) {captureTitle=title;capture=action;captureMouse=mouse;picker=false;menu=false;}
+    private void captureInput(String title,boolean mouse,BiConsumer<Boolean,Integer> action) {captureTitle=title;capture=action;captureMouse=mouse;captureAny=false;picker=false;menu=false;}
+    private void captureAny(String title,BiConsumer<Boolean,Integer> action) {captureInput(title,false,action);captureAny=true;}
     public static String keyName(boolean mouse,int code) {
         if(code<0)return "Unbound";
         if(mouse)return switch(code){case 0->"Left Click";case 1->"Right Click";case 2->"Middle Click";default->"Mouse "+(code+1);};
         return InputConstants.Type.KEYSYM.getOrCreate(code).getDisplayName().getString();
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean twice) {
-        if(capture!=null && captureMouse) {BiConsumer<Boolean,Integer> action=capture;capture=null;action.accept(true,event.button());return true;}
+        if(capture!=null && (captureMouse||captureAny)) {BiConsumer<Boolean,Integer> action=capture;capture=null;action.accept(true,event.button());return true;}
         if(capture!=null)return true;
-        if(promptTitle!=null) {clickHit(event);return true;}
+        if(promptTitle!=null||choices!=null) {clickHit(event);return true;}
         if(picker||menu) {if(!clickHit(event)){picker=false;menu=false;}return true;}
         if(clickHit(event))return true;
         if(tab==0 && event.x()>=left+8 && event.y()>=timelineTop && event.y()<height-31) {
@@ -271,15 +367,18 @@ public final class MacroScreen extends Screen {
         if(drag>=0) {if(drop!=drag && drop!=drag+1) {checkpoint();Step s=macro.steps.remove(drag);int to=drop>drag?drop-1:drop;macro.steps.add(to,s);selected=to;}drag=-1;drop=-1;return true;}return false;
     }
     @Override public boolean mouseScrolled(double mx,double my,double sx,double sy) {
+        if(choices!=null){choiceScroll-=(int)Math.signum(sy)*3;return true;}
         if(promptTitle!=null||capture!=null)return true;
         if(picker)pickerScroll-=(int)Math.signum(sy)*3;else scroll=Math.max(0,scroll-(int)Math.signum(sy)*3);return true;
     }
     @Override public boolean keyPressed(KeyEvent e) {
         if(e.key()==GLFW.GLFW_KEY_ESCAPE) {
+            if(choices!=null){choices=null;return true;}
             if(capture!=null){capture=null;return true;}if(promptTitle!=null){promptTitle=null;return true;}
             if(picker||menu){picker=false;menu=false;return true;}onClose();return true;
         }
-        if(capture!=null) {if(!captureMouse && e.key()>=32){BiConsumer<Boolean,Integer> action=capture;capture=null;action.accept(false,e.key());}return true;}
+        if(capture!=null) {if((!captureMouse||captureAny) && e.key()>=32){BiConsumer<Boolean,Integer> action=capture;capture=null;action.accept(false,e.key());}return true;}
+        if(choices!=null)return true;
         if(promptTitle!=null) {
             if(e.key()==GLFW.GLFW_KEY_ENTER||e.key()==GLFW.GLFW_KEY_KP_ENTER)submitPrompt();
             else if(e.key()==GLFW.GLFW_KEY_BACKSPACE && !input.isEmpty())input=input.substring(0,input.offsetByCodePoints(input.length(),-1));

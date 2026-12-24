@@ -100,13 +100,37 @@ public final class MacrosClient implements ClientModInitializer {
         }
         if (action == GLFW.GLFW_RELEASE && playback.held(input)) {
             // The macro still owns this key. Trigger-release handling is added by the bind layer.
-            return onBinding(input, false, false) || playback.held(input);
+            return onBinding(input, false, true) || playback.held(input);
         }
         if (recording == null && allowed()) return onBinding(input, fresh, action == GLFW.GLFW_RELEASE);
         return false;
     }
     private boolean onBinding(Playback.Input input, boolean press, boolean release) {
+        if (press) {
+            for (Switch s : store.config.switches) {
+                if (s.code == input.code() && s.mouse == input.mouse()) {
+                    String next = store.config.activeProfile.equals(s.first) && !s.second.isBlank() ? s.second : s.first;
+                    switchProfile(next); return true;
+                }
+            }
+        }
+        for (Bind b : store.active().binds) {
+            if (b.code != input.code() || b.mouse != input.mouse()) continue;
+            if (release && b.mode == Mode.HELD) playback.stop(b.id);
+            if (press) {
+                if (b.mode == Mode.TOGGLE && playback.running(b.id)) playback.stop(b.id);
+                else playback.start(b.id, store.macro(b.macroId), b.mode != Mode.ONCE, System.nanoTime());
+            }
+            return true;
+        }
         return false;
+    }
+    public void switchProfile(String id) {
+        if (store.config.profiles.stream().noneMatch(p -> p.id.equals(id))) return;
+        playback.stopAll(); store.config.activeProfile = id; store.save();
+        notice = "Profile: " + store.active().name;
+        if (mc().player != null) mc().player.displayClientMessage(net.minecraft.network.chat.Component.literal(notice), true);
+        sound(1.1f);
     }
     public void startRecording(Macro macro, int mode) {
         if (mc().level == null || !mc().isWindowActive()) { notice = "Enter a world to record"; return; }
