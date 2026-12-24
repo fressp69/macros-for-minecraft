@@ -8,7 +8,7 @@ import net.minecraft.sounds.SoundEvent;
 /** Unmodified OneConfig interaction effects; see bundled licenses and THIRD_PARTY.md. */
 public final class UiSounds {
     private static void play(String name, float pitch, float volume) {
-        SoundEvent event = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("minecraft_macros", "ui." + name));
+        SoundEvent event = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("journeymap", "ui." + name));
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, volume));
     }
     public static void click() { play("click", 1f, .55f); }

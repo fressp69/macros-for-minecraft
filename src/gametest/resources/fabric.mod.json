@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "minecraft_macros_test",
+  "id": "journeymap_test",
   "version": "1.0.0",
   "name": "Macros client integration tests",
   "environment": "client",

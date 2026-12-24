@@ -1,0 +1,6 @@
+{
+  "ui.click": { "sounds": ["journeymap:ui/click"] },
+  "ui.open": { "sounds": ["journeymap:ui/open"] },
+  "ui.close": { "sounds": ["journeymap:ui/close"] },
+  "ui.slider": { "sounds": ["journeymap:ui/slider"] }
+}

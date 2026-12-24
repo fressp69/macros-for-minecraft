@@ -17,7 +17,7 @@ import static dev.fressp.macros.Model.*;
 /** All controls are drawn and hit-tested here; no external GUI toolkit or vanilla widgets. */
 public final class MacroScreen extends Screen {
     private static final int ACCENT=GlassTheme.HIGHLIGHT, TEXT=GlassTheme.TEXT, MUTED=GlassTheme.MUTED;
-    private static final Style UI_FONT=Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("minecraft_macros","ui")));
+    private static final Style UI_FONT=Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("journeymap","ui")));
     private static final String ATTRIBUTION="Powered by OneConfig - get OneConfig from the original creators at https://polyfrost.org/oneconfig";
     private record Hit(int x,int y,int w,int h,Runnable run,String tip) {
         boolean contains(double mx,double my) { return mx>=x && my>=y && mx<x+w && my<y+h; }

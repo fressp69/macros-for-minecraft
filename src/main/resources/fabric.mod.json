@@ -1,12 +1,13 @@
 {
   "schemaVersion": 1,
-  "id": "minecraft_macros",
+  "id": "journeymap",
   "version": "${version}",
   "name": "Macros for Minecraft",
+  "icon": "assets/journeymap/icon.png",
   "description": "Client macro recorder, timeline editor, key binds and profiles.",
   "authors": ["fressp69"],
   "environment": "client",
   "entrypoints": { "client": ["dev.fressp.macros.MacrosClient"] },
-  "mixins": ["minecraft_macros.mixins.json"],
+  "mixins": ["journeymap.mixins.json"],
   "depends": { "fabricloader": ">=0.20.1", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
 }

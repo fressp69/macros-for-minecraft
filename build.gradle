@@ -20,7 +20,7 @@ tasks.named('sourcesJar') { from('THIRD_PARTY.md') }
 fabricApi {
     configureTests {
         createSourceSet = true
-        modId = 'minecraft_macros_test'
+        modId = 'journeymap_test'
         enableGameTests = false
         enableClientGameTests = true
     }

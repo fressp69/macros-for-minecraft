@@ -3,6 +3,7 @@ package dev.fressp.macros;
 import java.util.*;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.*;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -13,6 +14,9 @@ public class ClientIntegrationTest implements FabricClientGameTest {
     public static final List<Integer> clickSlots=new ArrayList<>();
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
     @Override public void runTest(ClientGameTestContext context) {
+        var mod=FabricLoader.getInstance().getModContainer("journeymap").orElseThrow();
+        String icon=mod.getMetadata().getIconPath(64).orElseThrow();
+        check(icon.equals("assets/journeymap/icon.png")&&mod.findPath(icon).isPresent(),"User-supplied mod icon must be present under the journeymap ID");
         context.getInput().pressKey(344);
         context.runOnClient(mc->check(!(mc.screen instanceof MacroScreen),"Right Shift must no longer open the editor"));
         context.getInput().pressKey(269);

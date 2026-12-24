@@ -1,6 +1,0 @@
-{
-  "ui.click": { "sounds": ["minecraft_macros:ui/click"] },
-  "ui.open": { "sounds": ["minecraft_macros:ui/open"] },
-  "ui.close": { "sounds": ["minecraft_macros:ui/close"] },
-  "ui.slider": { "sounds": ["minecraft_macros:ui/slider"] }
-}

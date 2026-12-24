@@ -15,6 +15,7 @@ Four config tests cover the End default, one-time migration from the old Right S
 `gradlew.bat runClientGameTest` runs a real Minecraft client and integrated server in a generated flat world under `build/run/clientGameTest`. It passed the following runtime assertions:
 
 - End opens the editor through Minecraft's actual input callback.
+- Fabric loads the mod as `journeymap` and resolves its user-supplied icon from `assets/journeymap/icon.png`.
 - Right Shift no longer opens the editor on a new install.
 - No macro shortcut is registered in Minecraft's Controls key-binding list.
 - A slot 3 / left-click / 1 ms / slot 1 / left-click macro calls vanilla's click handler with selected-slot indices `[2, 0]`, preserving the requested order.

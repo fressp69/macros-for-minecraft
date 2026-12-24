@@ -10,6 +10,8 @@ Use Java 21, Minecraft **1.21.11**, Fabric Loader **0.20.1 or newer**, and Fabri
 
 The reproducible build pins Loader **0.20.1**, Fabric API **0.141.7+1.21.11**, Loom **1.14.10** (remapping plugin), Gradle **9.2.1**, and Java **21**. Dependencies were checked against [Fabric Loader metadata](https://meta.fabricmc.net/v2/versions/loader/1.21.11) and [Fabric Maven](https://maven.fabricmc.net/), and resolved by a local wrapper build. Mappings use `loom.officialMojangMappings()` for Minecraft 1.21.11; no Yarn mappings are used. See [Fabric's 1.21.11 guidance](https://fabricmc.net/2025/12/05/12111.html).
 
+The Fabric mod ID is `journeymap`; its icon is the user-supplied `journeymap.png`. This remains the macro mod described here, and cannot be loaded alongside another mod with the same ID. Existing macro data continues to use `config/minecraft-macros/`.
+
 ## Controls
 
 | Default | Action |
