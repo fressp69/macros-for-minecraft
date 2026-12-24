@@ -38,7 +38,9 @@ public final class MacroScreen extends Screen {
     private float elapsed;
 
     public MacroScreen(MacrosClient app) {
-        super(Component.literal("Macros for Minecraft")); this.app=app; macro=app.store.config.macros.getFirst();
+        super(Component.literal("Macros for Minecraft")); this.app=app;
+        macro=app.store.macro(app.store.config.selectedMacro);
+        if(macro==null)macro=app.store.config.macros.getFirst();
         status=app.store.error.isEmpty()?app.notice:app.store.error;
     }
     @Override public boolean isPauseScreen() { return false; }
@@ -67,13 +69,14 @@ public final class MacroScreen extends Screen {
         text(g,fit(app.store.active().name,width-235),222,39,MUTED);
         if(tab==0) renderEditor(g); else renderBinds(g);
         g.fill(0,height-24,width,height,0xff171717);
-        String footer=status.isEmpty()?"RShift editor | F8 stop recording | F9 panic":status;
+        String footer=status.isEmpty()?keyName(false,app.store.config.editorKey)+" editor | "+keyName(false,app.store.config.stopRecordKey)+" stop rec | "+keyName(false,app.store.config.panicKey)+" panic":status;
         text(g,fit(footer,width-16),8,height-16,app.store.error.isEmpty()?MUTED:0xffff8060);
-        if(picker) renderPicker(g);
-        if(menu) renderMenu(g);
-        if(promptTitle!=null || capture!=null || choices!=null) renderModal(g);
+        if(picker) {g.nextStratum();renderPicker(g);}
+        if(menu) {g.nextStratum();renderMenu(g);}
+        if(promptTitle!=null || capture!=null || choices!=null) {g.nextStratum();renderModal(g);}
         else for(Hit h:hits) if(!h.tip.isEmpty() && h.contains(mx,my)) {
             int tw=Math.min(width-16,font.width(h.tip)+12), tx=Math.min(mx+8,width-tw-4),ty=Math.min(my+18,height-40);
+            g.nextStratum();
             g.fill(tx,ty,tx+tw,ty+18,0xff050505); text(g,fit(h.tip,tw-10),tx+5,ty+5,TEXT); break;
         }
     }
@@ -84,10 +87,10 @@ public final class MacroScreen extends Screen {
         button(g,"New Macro",pickerWidth+47,62,83,this::newMacro);
         g.fill(10,91,left,height-30,PANEL);
         text(g,"ADD",20,103,MUTED);
-        button(g,"Delay",17,122,left-24,()->{checkpoint();macro.steps.add(insertion(),new Step(Type.DELAY,0,false,macro.defaultDelay));});
-        button(g,"Keyboard",17,148,left-24,()->captureInput("Press a keyboard key",false,(mouse,code)->addPair(false,code)));
-        button(g,"Mouse",17,174,left-24,()->captureInput("Click a mouse button (1-8)",true,(mouse,code)->addPair(true,code)));
-        button(g,"Loop",17,200,left-24,()->{checkpoint();int pos=insertion();macro.steps.add(pos,new Step(Type.LOOP_START,0,false,0));macro.steps.add(new Step(Type.LOOP_END,0,false,0));});
+        button(g,"Delay",17,116,left-24,()->{checkpoint();macro.steps.add(insertion(),new Step(Type.DELAY,0,false,macro.defaultDelay));});
+        button(g,width>=560?"Keyboard Function":"Keyboard",17,140,left-24,()->captureInput("Press a keyboard key",false,(mouse,code)->addPair(false,code)));
+        button(g,width>=560?"Mouse Function":"Mouse",17,164,left-24,()->captureInput("Click a mouse button (1-8)",true,(mouse,code)->addPair(true,code)));
+        button(g,"Loop",17,188,left-24,()->{checkpoint();int pos=insertion();macro.steps.add(pos,new Step(Type.LOOP_START,0,false,0));macro.steps.add(new Step(Type.LOOP_END,0,false,0));});
         if(height>325) {
             text(g,"ROW TOOLS",20,241,MUTED);
             text(g,"Drag to reorder",20,257,MUTED);
@@ -124,7 +127,7 @@ public final class MacroScreen extends Screen {
             g.fill(x+10,y+7,x+20,y+17,color); text(g,icon,x+12,y+8,0xff101010);
             String label=switch(s.type) {
                 case DELAY -> s.ms+" ms";
-                case KEY,MOUSE -> (s.down?"v  ":"^  ")+keyName(s.type==Type.MOUSE,s.code);
+                case KEY,MOUSE -> (s.down?"\u2193  ":"\u2191  ")+keyName(s.type==Type.MOUSE,s.code);
                 case LOOP_START -> "Loop x"+s.count;
                 case LOOP_END -> "End loop";
             };
@@ -136,6 +139,7 @@ public final class MacroScreen extends Screen {
         if(macro.steps.isEmpty()) text(g,fit("Add an input or click Record",w-24),x+12,timelineTop+18,MUTED);
         if(drop>=0 && drag>=0) g.fill(x,timelineTop+(drop-scroll)*rowHeight,width-12,timelineTop+(drop-scroll)*rowHeight+2,GREEN);
         g.disableScissor();
+        hits.removeIf(h->h.y>=timelineTop && h.y+h.h>height-31);
         if(macro.steps.size()>visible) {
             int track=height-32-timelineTop, thumb=Math.max(10,track*visible/macro.steps.size());
             int sy=timelineTop+(track-thumb)*scroll/Math.max(1,macro.steps.size()-visible);
@@ -146,7 +150,7 @@ public final class MacroScreen extends Screen {
     private void renderPicker(GuiGraphics g) {
         hits.clear(); int w=Math.min(310,width-20), bottom=Math.min(height-28,340);
         g.fill(10,84,10+w,bottom,0xff030303); g.fill(11,85,9+w,bottom-1,0xff111111);
-        button(g,"Search: "+search,18,92,w-16,()->ask("Search macros",search,v->{search=v;pickerScroll=0;}));
+        button(g,"Search: "+search,18,92,w-16,()->ask("Search macros",search,v->{search=v;pickerScroll=0;picker=true;}));
         button(g,"sort",sortReverse?"Sort: Z to A":"Sort: A to Z",18,118,w-16,20,false,()->sortReverse=!sortReverse,"Grouped by folder, then name");
         List<Macro> list=app.store.config.macros.stream().filter(m->(m.folder+"/"+m.name).toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT)))
             .sorted(Comparator.comparing((Macro m)->m.folder.toLowerCase(Locale.ROOT)).thenComparing(m->m.name.toLowerCase(Locale.ROOT))).toList();
@@ -221,7 +225,8 @@ public final class MacroScreen extends Screen {
                 button(g,"mode"+index,modeName(b.mode)+"  v",16,y+30,156,20,true,
                     ()->choose("Playback behavior",List.of("Play Once","Repeat while held","Toggle until pressed again"),i->{b.mode=Mode.values()[i];save();}),"Playback is stopped by screens, focus loss and panic");
                 String conflict=conflict(b.mouse,b.code,b,null);
-                text(g,fit(conflict.isEmpty()?"Ready":conflict,width-193),180,y+36,conflict.isEmpty()?MUTED:0xffffac50);
+                if(conflict.isEmpty()) text(g,"Ready",180,y+36,MUTED);
+                else button(g,"conflict"+index,"! "+conflict,180,y+30,Math.max(20,width-196),20,false,()->status=conflict,conflict);
             } else {
                 Switch s=app.store.config.switches.get(index-profile.binds.size());
                 button(g,"switchkey"+index,keyName(s.mouse,s.code),16,y+5,91,20,false,
@@ -233,13 +238,14 @@ public final class MacroScreen extends Screen {
                     ()->{List<String> names=new ArrayList<>();names.add("One-way (no alternate)");names.addAll(app.store.config.profiles.stream().map(p->p.name).toList());
                         choose("Optional second profile on the same key",names,i->{s.second=i==0?"":app.store.config.profiles.get(i-1).id;save();});},"Set two targets to alternate profiles with this key");
                 String conflict=conflict(s.mouse,s.code,null,s);
-                text(g,fit(conflict.isEmpty()?"Profile switch":conflict,width-193),180,y+36,conflict.isEmpty()?MUTED:0xffffac50);
+                if(conflict.isEmpty())text(g,fit("Profile switch",width-193),180,y+36,MUTED);
+                else button(g,"conflict"+index,"! "+conflict,180,y+30,Math.max(20,width-196),20,false,()->status=conflict,conflict);
             }
         }
         if(total==0)text(g,"Add a macro bind or a profile switch key.",18,top+14,MUTED);
         g.disableScissor();
         // Remove hit targets outside the clipped list viewport.
-        hits.removeIf(h->h.y>=top && (h.y<top || h.y+h.h>bottom));
+        hits.removeIf(h->h.y>=top && h.y+h.h>bottom);
     }
     private String profileName(String id) {return app.store.config.profiles.stream().filter(p->p.id.equals(id)).map(p->p.name).findFirst().orElse("Missing profile");}
     private static String modeName(Mode m){return switch(m){case ONCE->"Play Once";case HELD->"Repeat while held";case TOGGLE->"Toggle";};}
@@ -279,7 +285,7 @@ public final class MacroScreen extends Screen {
     private void undo() {if(!undo.isEmpty()){redo.push(Store.JSON.toJson(macro));restore(undo.pop());status="Undone";}}
     private void redo() {if(!redo.isEmpty()){undo.push(Store.JSON.toJson(macro));restore(redo.pop());status="Redone";}}
     private void save() {app.store.save();status=app.store.error.isEmpty()?"Saved":app.store.error;if(app.store.error.isEmpty())dirty=false;}
-    private void select(Macro m) {macro=m;picker=false;selected=-1;scroll=0;undo.clear();redo.clear();dirty=false;}
+    private void select(Macro m) {macro=m;app.store.config.selectedMacro=m.id;picker=false;selected=-1;scroll=0;undo.clear();redo.clear();dirty=false;}
     private void newMacro() {Macro m=new Macro();m.name="Macro "+(app.store.config.macros.size()+1);app.store.config.macros.add(m);select(m);save();}
     private void duplicate() {Macro m=Store.copy(macro);m.id=UUID.randomUUID().toString();m.name+=" Copy";app.store.config.macros.add(m);select(m);save();}
     private void deleteMacro() {
@@ -394,5 +400,9 @@ public final class MacroScreen extends Screen {
         return true;
     }
     @Override public boolean charTyped(CharacterEvent e) {if(promptTitle!=null && e.isAllowedChatCharacter() && input.length()<4096){input+=e.codepointAsString();return true;}return false;}
-    @Override public void onClose(){save();minecraft.setScreen(null);}
+    @Override public void onClose(){
+        save();
+        if(app.store.error.isEmpty())minecraft.setScreen(null);
+        else ask("Save failed. Type CLOSE to leave without saving","",v->{if(!v.equals("CLOSE"))throw new IllegalArgumentException("Type CLOSE or cancel to continue editing");minecraft.setScreen(null);});
+    }
 }

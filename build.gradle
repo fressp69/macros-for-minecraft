@@ -15,3 +15,11 @@ java { toolchain { languageVersion = JavaLanguageVersion.of(21) }; withSourcesJa
 tasks.withType(JavaCompile).configureEach { options.release = 21 }
 processResources { inputs.property 'version', project.version; filesMatching('fabric.mod.json') { expand version: project.version } }
 test { useJUnitPlatform() }
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'minecraft_macros_test'
+        enableGameTests = false
+        enableClientGameTests = true
+    }
+}

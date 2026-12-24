@@ -47,6 +47,7 @@ public final class Model {
         public List<Profile> profiles = new ArrayList<>();
         public List<Switch> switches = new ArrayList<>();
         public String activeProfile = "";
+        public String selectedMacro = "";
         public int editorKey = 344, stopRecordKey = 297, panicKey = 298;
     }
     private Model() { }

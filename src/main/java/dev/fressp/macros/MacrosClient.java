@@ -22,6 +22,7 @@ public final class MacrosClient implements ClientModInitializer {
     public int delayMode;
     private long lastRecord;
     private boolean reopen;
+    private MacroScreen recordingScreen;
     public String notice = "";
     private Minecraft mc() { return Minecraft.getInstance(); }
     @Override public void onInitializeClient() {
@@ -36,6 +37,7 @@ public final class MacrosClient implements ClientModInitializer {
     private void send(Playback.Input input, boolean down) {
         // Keep a physically held control down when a macro releases its ownership.
         if (!down && physical.contains(input) && allowed()) return;
+        boolean previousSynthetic = synthetic;
         synthetic = true;
         try {
             int action = down ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE;
@@ -43,8 +45,8 @@ public final class MacrosClient implements ClientModInitializer {
             if (input.mouse()) ((MouseAccess) mc().mouseHandler).macros$button(window, new MouseButtonInfo(input.code(), modifiers()), action);
             else ((KeyboardAccess) mc().keyboardHandler).macros$key(window, action, new KeyEvent(input.code(), GLFW.glfwGetKeyScancode(input.code()), modifiers()));
             // Consume each raw edge through vanilla before a later event can change the slot.
-            if (down && allowed()) ((MinecraftAccess) mc()).macros$consumeInput();
-        } finally { synthetic = false; }
+            if (allowed()) ((MinecraftAccess) mc()).macros$consumeInput();
+        } finally { synthetic = previousSynthetic; }
     }
     private int modifiers() {
         int mods = 0;
@@ -66,12 +68,12 @@ public final class MacrosClient implements ClientModInitializer {
     }
     public void interrupt() {
         if (playback == null) return;
+        physical.clear();
         playback.stopAll();
         if (recording != null) stopRecording(false);
-        physical.clear();
     }
     public boolean input(boolean mouse, int code, int action) {
-        if (synthetic || playback == null) return false;
+        if (synthetic || playback == null || code < 0) return false;
         Playback.Input input = new Playback.Input(mouse, code);
         boolean down = action == GLFW.GLFW_PRESS;
         boolean fresh = down && physical.add(input);
@@ -99,7 +101,7 @@ public final class MacrosClient implements ClientModInitializer {
             return false;
         }
         if (action == GLFW.GLFW_RELEASE && playback.held(input)) {
-            // The macro still owns this key. Trigger-release handling is added by the bind layer.
+            // A physical release must not cancel another macro's ownership.
             return onBinding(input, false, true) || playback.held(input);
         }
         if (recording == null && allowed()) return onBinding(input, fresh, action == GLFW.GLFW_RELEASE);
@@ -119,7 +121,10 @@ public final class MacrosClient implements ClientModInitializer {
             if (release && b.mode == Mode.HELD) playback.stop(b.id);
             if (press) {
                 if (b.mode == Mode.TOGGLE && playback.running(b.id)) playback.stop(b.id);
-                else playback.start(b.id, store.macro(b.macroId), b.mode != Mode.ONCE, System.nanoTime());
+                else {
+                    try { playback.start(b.id, store.macro(b.macroId), b.mode != Mode.ONCE, System.nanoTime()); }
+                    catch (IllegalArgumentException e) { notice = "Cannot play macro: " + e.getMessage(); }
+                }
             }
             return true;
         }
@@ -135,6 +140,7 @@ public final class MacrosClient implements ClientModInitializer {
     public void startRecording(Macro macro, int mode) {
         if (mc().level == null || !mc().isWindowActive()) { notice = "Enter a world to record"; return; }
         playback.stopAll(); delayMode = mode;
+        recordingScreen = mc().screen instanceof MacroScreen screen ? screen : null;
         mc().setScreen(null);
         recording = macro; lastRecord = System.nanoTime(); recordedHeld.clear(); sound(1.4f);
     }
@@ -144,6 +150,10 @@ public final class MacrosClient implements ClientModInitializer {
         recordedHeld.clear(); recording = null; store.save(); sound(0.7f); reopen = open;
         notice = "Recording saved";
     }
-    public void openEditor() { mc().setScreen(new MacroScreen(this)); }
+    public void openEditor() {
+        MacroScreen screen = recordingScreen;
+        recordingScreen = null;
+        mc().setScreen(screen == null ? new MacroScreen(this) : screen);
+    }
     public void sound(float pitch) { mc().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch)); }
 }
