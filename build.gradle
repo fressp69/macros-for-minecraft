@@ -1,7 +1,8 @@
 plugins { id 'net.fabricmc.fabric-loom-remap' version '1.14.10' }
 version = project.mod_version
 group = 'dev.fressp'
-base { archivesName = 'macros-for-minecraft' }
+base { archivesName = 'journeymap' }
+tasks.withType(AbstractArchiveTask).configureEach { archiveVersion = '1.21.11-6.0.0+fabric' }
 repositories { mavenCentral() }
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"

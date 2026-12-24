@@ -1,4 +1,4 @@
-# Macros for Minecraft
+# JourneyMap
 
 A client-only Fabric macro recorder, editor and profile key binder for **Minecraft 1.21.11**. The GUI uses a blue glass theme inspired by OneLauncher and OneClient: rounded translucent slate panels, Minecraft menu blur, blue accents, Poppins typography, hover/press transitions and the exact OneConfig click/open/close/slider interaction effects. All widgets are drawn with Minecraft primitives. No GUI libraries, Kotlin, or Shadow plugin are used.
 
@@ -6,7 +6,7 @@ Sound and font licenses and attribution are included in the jar; see [THIRD_PART
 
 ## Install
 
-Use Java 21, Minecraft **1.21.11**, Fabric Loader **0.20.1 or newer**, and Fabric API **0.141.7+1.21.11**. Put `macros-for-minecraft-1.0.0.jar` and Fabric API in that Minecraft installation's `mods` folder. This mod belongs on the client only.
+Use Java 21, Minecraft **1.21.11**, Fabric Loader **0.20.1 or newer**, and Fabric API **0.141.7+1.21.11**. Put `journeymap-1.21.11-6.0.0+fabric.jar` and Fabric API in that Minecraft installation's `mods` folder. This mod belongs on the client only.
 
 The reproducible build pins Loader **0.20.1**, Fabric API **0.141.7+1.21.11**, Loom **1.14.10** (remapping plugin), Gradle **9.2.1**, and Java **21**. Dependencies were checked against [Fabric Loader metadata](https://meta.fabricmc.net/v2/versions/loader/1.21.11) and [Fabric Maven](https://maven.fabricmc.net/), and resolved by a local wrapper build. Mappings use `loom.officialMojangMappings()` for Minecraft 1.21.11; no Yarn mappings are used. See [Fabric's 1.21.11 guidance](https://fabricmc.net/2025/12/05/12111.html).
 
@@ -80,7 +80,7 @@ $env:GRADLE_USER_HOME = "$PWD/work/gradle-home"
 ./gradlew.bat runClientGameTest
 ```
 
-On Linux/macOS, use a Java 21 `JAVA_HOME` and `./gradlew build`. The distributable is `build/libs/macros-for-minecraft-1.0.0.jar`; the `-sources.jar` is for development. `runClient` launches a development client. Integration tests use Fabric's client gametest framework in an isolated generated flat world, and test sources are excluded from the distributable. Test screenshots are generated under `build/run/clientGameTest/`.
+On Linux/macOS, use a Java 21 `JAVA_HOME` and `./gradlew build`. The distributable is `build/libs/journeymap-1.21.11-6.0.0+fabric.jar`; the `-sources.jar` is for development. `runClient` launches a development client. Integration tests use Fabric's client gametest framework in an isolated generated flat world, and test sources are excluded from the distributable. Test screenshots are generated under `build/run/clientGameTest/`.
 
 Unit tests cover 1 ms ordering, focus-loss cleanup, shared-key ownership, nested loops, bounded zero-delay repeats and invalid loop rejection. See `TESTING.md` for runtime results and manual checks.
 
