@@ -120,6 +120,6 @@ public final class MacrosClient implements ClientModInitializer {
         recordedHeld.clear(); recording = null; store.save(); sound(0.7f); reopen = open;
         notice = "Recording saved";
     }
-    public void openEditor() { notice = "Editor arrives in the next stage"; }
+    public void openEditor() { mc().setScreen(new MacroScreen(this)); }
     public void sound(float pitch) { mc().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch)); }
 }
