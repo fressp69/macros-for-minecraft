@@ -14,7 +14,10 @@ public class ClientIntegrationTest implements FabricClientGameTest {
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
     @Override public void runTest(ClientGameTestContext context) {
         context.getInput().pressKey(344);
+        context.runOnClient(mc->check(!(mc.screen instanceof MacroScreen),"Right Shift must no longer open the editor"));
+        context.getInput().pressKey(269);
         context.waitForScreen(MacroScreen.class);
+        context.runOnClient(mc->check(Arrays.stream(mc.options.keyMappings).noneMatch(k->k.getName().toLowerCase(Locale.ROOT).contains("macro")),"Macro shortcuts must stay out of Minecraft Controls"));
         context.takeScreenshot("macro-editor-empty");
         context.getInput().pressKey(256);
         try(var world=context.worldBuilder().create()) {

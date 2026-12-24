@@ -26,6 +26,7 @@ public final class MacrosClient implements ClientModInitializer {
     public String notice = "";
     private Minecraft mc() { return Minecraft.getInstance(); }
     @Override public void onInitializeClient() {
+        // Raw input hooks keep these shortcuts out of Minecraft's Controls menu.
         INSTANCE = this;
         store = new Store(FabricLoader.getInstance().getConfigDir().resolve("minecraft-macros"));
         playback = new Playback(this::send, this::allowed);

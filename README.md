@@ -12,7 +12,7 @@ The reproducible build pins Loader **0.20.1**, Fabric API **0.141.7+1.21.11**, L
 
 | Default | Action |
 | --- | --- |
-| Right Shift | Open editor |
+| End | Open editor |
 | F8 | Stop recording and return to the editor |
 | F9 | Panic: stop all playback and recording |
 | Escape | Cancel a dialog, then close the editor |
@@ -21,9 +21,11 @@ The reproducible build pins Loader **0.20.1**, Fabric API **0.141.7+1.21.11**, L
 
 Change the three mod control keys with **KEY BINDS → Keys**. Escape cancels key capture. Control keys take priority over macro and profile binds.
 
+The GUI opener and other macro shortcuts are handled directly inside the mod and do not appear in Minecraft's **Options → Controls → Key Binds** menu. Existing configs using the old Right Shift default are migrated to End once; previously customized opener keys are preserved.
+
 ## Record and edit
 
-1. Enter a world, open the editor with Right Shift, and select **New Macro**.
+1. Enter a world, open the editor with End, and select **New Macro**.
 2. Click **Timing** to choose recorded delays, fixed default delays, or no delays. Click the default delay field to set milliseconds.
 3. Click **Record**. The editor closes and records keyboard and mouse button edges during gameplay. Press F8 to stop and return. Recording appends to the current timeline and can be undone.
 4. Add **Delay**, **Keyboard Function**, **Mouse Function**, or **Loop** rows from the left panel. Keyboard and mouse additions insert down/up pairs with the default delay between them. New rows go after the selected row, or at the end when no row is selected.
@@ -80,7 +82,7 @@ Unit tests cover 1 ms ordering, focus-loss cleanup, shared-key ownership, nested
 
 ## In-game acceptance checks
 
-- **Setup:** launch the exact Minecraft version with Fabric and Fabric API. Open with Right Shift.
+- **Setup:** launch the exact Minecraft version with Fabric and Fabric API. Open with End.
 - **Playback:** bind a slot 3/down/up, left click/down/up, 1 ms delay, slot 1/down/up, left click/down/up sequence. Confirm clicks use the intended held items. Try remapping your Minecraft controls.
 - **Editor:** create, rename, duplicate, folder-sort, search, drag, edit, undo/redo, save, export and import a macro. Restart Minecraft and confirm persistence. Record a short keyboard/mouse sequence in each delay mode and stop with F8.
 - **Key binds:** check once, held and toggle modes, Mouse 4/5, multiple binds in a profile, H/J profile switches and a two-profile toggle. Confirm conflicts are readable.

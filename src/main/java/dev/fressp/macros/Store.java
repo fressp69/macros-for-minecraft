@@ -15,8 +15,18 @@ public final class Store {
     public Store(Path dir) {
         this.dir = dir;
         Path file = dir.resolve("macros.json");
+        boolean migratedKeys = false;
         try {
-            config = Files.exists(file) ? JSON.fromJson(Files.readString(file), Config.class) : new Config();
+            if (Files.exists(file)) {
+                JsonObject data = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+                config = JSON.fromJson(data, Config.class);
+                // Upgrade the previous default once while preserving deliberately customized keys.
+                if (!data.has("keyDefaultsVersion")) {
+                    if (config.editorKey == 344) config.editorKey = 269;
+                    config.keyDefaultsVersion = 1;
+                    migratedKeys = true;
+                }
+            } else config = new Config();
             validate(config);
         } catch (Exception e) {
             config = new Config(); writable = false;
@@ -25,6 +35,7 @@ public final class Store {
         if (config.profiles.isEmpty()) config.profiles.add(new Profile());
         if (config.profiles.stream().noneMatch(p -> p.id.equals(config.activeProfile))) config.activeProfile = config.profiles.getFirst().id;
         if (config.macros.isEmpty()) config.macros.add(new Macro());
+        if (migratedKeys && writable) save();
     }
     public static void validate(Config c) {
         if (c == null || c.schema != 1 || c.macros == null || c.profiles == null || c.switches == null) throw new IllegalArgumentException("Invalid schema");

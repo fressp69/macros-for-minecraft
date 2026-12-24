@@ -2,7 +2,7 @@
 
 Test environment: Windows, Java 21, Minecraft 1.21.11, Fabric Loader 0.20.1, Fabric API 0.141.7+1.21.11, Loom 1.14.10, Gradle wrapper 9.2.1.
 
-`gradlew.bat build` completed successfully. Five JUnit scheduler tests passed with zero failures or errors:
+`gradlew.bat build` completed successfully. Nine JUnit tests passed with zero failures or errors. Five cover playback scheduling:
 
 - 1 ms slot/key/click event ordering and deadline handling.
 - Focus-loss release and cancellation.
@@ -10,9 +10,13 @@ Test environment: Windows, Java 21, Minecraft 1.21.11, Fabric Loader 0.20.1, Fab
 - Nested loops and bounded zero-delay repeating playback.
 - Rejection of unbalanced loop markers.
 
+Four config tests cover the End default, one-time migration from the old Right Shift default with macro preservation, retention of existing custom keys, and retention of later key customizations.
+
 `gradlew.bat runClientGameTest` runs a real Minecraft client and integrated server in a generated flat world under `build/run/clientGameTest`. It passed the following runtime assertions:
 
-- Right Shift opens the editor through Minecraft's actual input callback.
+- End opens the editor through Minecraft's actual input callback.
+- Right Shift no longer opens the editor on a new install.
+- No macro shortcut is registered in Minecraft's Controls key-binding list.
 - A slot 3 / left-click / 1 ms / slot 1 / left-click macro calls vanilla's click handler with selected-slot indices `[2, 0]`, preserving the requested order.
 - Remapping slot 3 to Z makes a raw Z macro select slot 3.
 - Held-mode trigger release releases W and stops playback.
@@ -29,7 +33,7 @@ Test environment: Windows, Java 21, Minecraft 1.21.11, Fabric Loader 0.20.1, Fab
 
 Screenshots of the empty/populated editor and key binds at GUI scales 1 and 2 were generated and visually inspected. Larger requested scales on the default 854×480 test window are clamped by Minecraft; high-resolution fullscreen testing of every available scale remains a manual check.
 
-A separate development client reached the main menu without mod or mixin errors. The desktop automation helper did not open the editor with its Right Shift injection; the Fabric input-based runtime test subsequently verified the actual shortcut successfully. Development clients report expected offline-session/Realms authentication messages; the tests use local singleplayer only.
+A separate development client reached the main menu without mod or mixin errors. Development clients report expected offline-session/Realms authentication messages; the tests use local singleplayer only.
 
 ## Remaining manual acceptance checks
 
