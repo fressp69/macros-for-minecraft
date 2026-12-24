@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.fressp.macros.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["KeyboardAccess", "MouseAccess", "MinecraftAccess", "KeyboardMixin", "MouseMixin", "MinecraftMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
